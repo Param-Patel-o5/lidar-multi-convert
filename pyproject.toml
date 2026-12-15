@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=45", "wheel"]
+requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -26,6 +26,8 @@ classifiers = [
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
@@ -67,6 +69,22 @@ lidar-converter = "Lidar_Converter.cli:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["Lidar_Converter*"]
+exclude = ["Lidar_Converter.Sample_Data*", "Lidar_Converter.Output*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.md"]
+"Lidar_Converter.Wrappers.hesai_sdk" = [
+    "*.md",
+    "CMakeLists.txt",
+    "LICENSE",
+    "include/*",
+    "include/*/*",
+    "src/*",
+    "src/*/*",
+    "src/*/*/*",
+    "src/*/*/*/*",
+    "test/*",
+]
 
 [tool.black]
 line-length = 100

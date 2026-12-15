@@ -37,6 +37,10 @@ SDK_Testing/sample_data/
 data/
 datasets/
 *.pcap
+*.lvx
+*.lvx2
+*.bag
+*.osf
 *.las
 *.laz
 *.ply
@@ -178,6 +182,10 @@ Output/
 converted_output/
 test_data/
 Test_Data/
+
+# Benchmark / local testing scripts
+run_all_vendors_benchmark.py
+run_detection_benchmark.py
 
 # Documentation and reference files
 LiDAR Vendor Detection Guide*.pdf

@@ -1,0 +1,43 @@
+include LICENSE
+include README.md
+include pyproject.toml
+include requirements.txt
+include CHANGELOG.md
+include CONTRIBUTING.md
+
+# Include package Python code and documentation
+recursive-include Lidar_Converter *.py *.md
+
+# Include Hesai C++ SDK headers, source files, and build configs
+recursive-include Lidar_Converter/Wrappers/hesai_sdk *.h *.hpp *.cc *.cpp *.c CMakeLists.txt *.md LICENSE
+
+# Exclude large sample data, outputs, and build artifacts
+prune Lidar_Converter/Sample_Data
+prune Lidar_Converter/Output
+prune Lidar_Converter/Wrappers/hesai_sdk/.git
+prune Lidar_Converter/Wrappers/hesai_sdk/build
+prune CloudCompare
+prune .github
+prune scripts
+prune venv
+prune .pytest_cache
+
+exclude Pandar128_Angle_Correction_File-2.csv
+exclude pdal-3.5.3.tar.gz
+exclude run_all_vendors_benchmark.py
+exclude run_detection_benchmark.py
+exclude TESTING_GUIDE.md
+exclude CODE_OF_CONDUCT.md
+exclude .coverage
+exclude .flake8
+
+global-exclude __pycache__
+global-exclude *.py[cod]
+global-exclude *.pcap
+global-exclude *.lvx
+global-exclude *.lvx2
+global-exclude *.so
+global-exclude *.dll
+global-exclude *.dylib
+global-exclude .git*
+
