@@ -1064,6 +1064,27 @@ class LivoxWrapper(BaseVendorWrapper):
         if len(dev_bytes) < dev_bytes_len:
             raise ValueError("Invalid LVX2 file: device info block truncated")
 
+        # Parse 63-byte DeviceInfo records and precompute extrinsic transforms
+        # Spec: roll/pitch/yaw in degrees (extrinsic X-Y-Z: R = Rz(yaw) @ Ry(pitch) @ Rx(roll)),
+        # x/y/z in centimetres (converted to metres via / 100.0 per Livox Viewer 2.6.2).
+        device_extrinsics = {}
+        for i in range(device_count):
+            rec = dev_bytes[i * 63:(i + 1) * 63]
+            _, _, lidar_id, _, _, ext_en, roll_d, pitch_d, yaw_d, tx_cm, ty_cm, tz_cm = struct.unpack(
+                '<16s16sIBBBffffff', rec
+            )
+            if ext_en == 1 and any(v != 0.0 for v in (roll_d, pitch_d, yaw_d, tx_cm, ty_cm, tz_cm)):
+                r_rad, p_rad, y_rad = np.radians([roll_d, pitch_d, yaw_d])
+                cr, sr = np.cos(r_rad), np.sin(r_rad)
+                cp, sp = np.cos(p_rad), np.sin(p_rad)
+                cy, sy = np.cos(y_rad), np.sin(y_rad)
+                rx = np.array([[1.0, 0.0, 0.0], [0.0, cr, -sr], [0.0, sr, cr]], dtype=np.float64)
+                ry = np.array([[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]], dtype=np.float64)
+                rz = np.array([[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+                rot_mat = rz @ ry @ rx
+                trans_m = np.array([tx_cm, ty_cm, tz_cm], dtype=np.float64) / 100.0
+                device_extrinsics[lidar_id] = (rot_mat, trans_m)
+
         self.logger.info(
             f"LVX2 v{version[0]}.{version[1]}.{version[2]}.{version[3]} "
             f"(magic=0x{magic_code:08x}, frame_duration={frame_duration}ms, devices={device_count})"
@@ -1109,6 +1130,7 @@ class LivoxWrapper(BaseVendorWrapper):
                 if len(ph) < 27:
                     raise ValueError("Truncated LVX2 package header")
 
+                lidar_id = struct.unpack('<I', ph[1:5])[0]
                 data_type = ph[17]
                 payload_len = struct.unpack('<I', ph[18:22])[0]
                 payload = f.read(payload_len)
@@ -1153,6 +1175,9 @@ class LivoxWrapper(BaseVendorWrapper):
                     raise ValueError(f"Unsupported LVX2 package data_type: 0x{data_type:02x}")
 
                 if len(pts) > 0:
+                    if lidar_id in device_extrinsics:
+                        rot_mat, trans_m = device_extrinsics[lidar_id]
+                        pts[:, :3] = (pts[:, :3].astype(np.float64) @ rot_mat.T + trans_m).astype(np.float32)
                     frame_chunks.append(pts)
                     points_collected += len(pts)
 
