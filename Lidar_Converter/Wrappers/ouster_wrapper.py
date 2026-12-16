@@ -194,29 +194,7 @@ class OusterWrapper(BaseVendorWrapper):
             except Exception as e:
                 self.logger.debug(f"Failed to get Python SDK version: {e}")
         
-        # Method 2: Check CLI tool
-        try:
-            cli_result = subprocess.run(
-                ["ouster-cli", "--version"],
-                capture_output=True,
-                text=True,
-                timeout=5
-            )
-            if cli_result.returncode == 0:
-                version = cli_result.stdout.strip()
-                result.update({
-                    "available": True,
-                    "version": version,
-                    "method": "cli_tool",
-                    "message": f"Ouster CLI tool {version} is available"
-                })
-                return result
-        except FileNotFoundError:
-            pass
-        except Exception as e:
-            self.logger.debug(f"Failed to check CLI tool: {e}")
-        
-        # Method 3: Check custom SDK path
+        # Custom SDK path check (no CLI fallback)
         if self.sdk_path:
             sdk_dir = Path(self.sdk_path)
             if sdk_dir.exists() and sdk_dir.is_dir():
@@ -281,11 +259,11 @@ class OusterWrapper(BaseVendorWrapper):
         }
         
         # Validate SDK availability
-        if not self.sdk_available:
-            result["error"] = "Ouster SDK is not available"
-            result["message"] = "Cannot convert: Ouster SDK not installed"
-            self.logger.error(result["error"])
-            return result
+        if not self.sdk_available or not OUSTER_SDK_AVAILABLE:
+            raise RuntimeError(
+                "ouster-sdk is required for Ouster PCAP decoding. "
+                "Install with: pip install ouster-sdk"
+            )
         
         # Validate input file
         input_validation = self._validate_file_path(input_path, must_exist=True)
@@ -406,14 +384,6 @@ class OusterWrapper(BaseVendorWrapper):
                 })
                 
                 self.logger.info(f"LAS conversion complete: {point_count:,} points")
-            else:
-                # Fallback to CLI if Python SDK not available
-                result = self._convert_with_cli(
-                    input_path,
-                    output_path,
-                    metadata_path,
-                    **kwargs
-                )
             
             # Calculate conversion time
             conversion_time = time.time() - start_time
@@ -557,64 +527,6 @@ class OusterWrapper(BaseVendorWrapper):
             self.logger.exception(f"Error extracting points with Python SDK: {e}")
             raise
     
-    def _convert_with_cli(
-        self,
-        input_path: str,
-        output_path: str,
-        metadata_path: str,
-        **kwargs
-    ) -> Dict[str, Any]:
-        """Convert using Ouster CLI tool as fallback."""
-        result = {
-            "success": False,
-            "message": "",
-            "points_converted": 0,
-            "error": None
-        }
-        
-        try:
-            # Use ouster-cli to convert
-            # Note: This is a placeholder - actual CLI syntax may vary
-            cmd = [
-                "ouster-cli",
-                "convert",
-                "--input", str(input_path),
-                "--output", str(output_path),
-                "--metadata", str(metadata_path)
-            ]
-            
-            self.logger.debug(f"Running CLI command: {' '.join(cmd)}")
-            
-            cli_result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=300  # 5 minute timeout
-            )
-            
-            if cli_result.returncode == 0:
-                result.update({
-                    "success": True,
-                    "message": "Conversion completed using CLI tool"
-                })
-                # Try to extract point count from output
-                # (This would need to be parsed from CLI output)
-            else:
-                result["error"] = cli_result.stderr
-                result["message"] = f"CLI conversion failed: {cli_result.stderr}"
-        
-        except FileNotFoundError:
-            result["error"] = "ouster-cli not found"
-            result["message"] = "Ouster CLI tool is not available"
-        except subprocess.TimeoutExpired:
-            result["error"] = "Conversion timeout"
-            result["message"] = "Conversion exceeded 5 minute timeout"
-        except Exception as e:
-            result["error"] = str(e)
-            result["message"] = f"CLI conversion error: {e}"
-        
-        return result
-    
     def convert(
         self,
         input_path: str,
@@ -651,11 +563,11 @@ class OusterWrapper(BaseVendorWrapper):
         }
         
         # Validate SDK availability
-        if not self.sdk_available:
-            result["error"] = "Ouster SDK is not available"
-            result["message"] = "Cannot convert: Ouster SDK not installed"
-            self.logger.error(result["error"])
-            return result
+        if not self.sdk_available or not OUSTER_SDK_AVAILABLE:
+            raise RuntimeError(
+                "ouster-sdk is required for Ouster PCAP decoding. "
+                "Install with: pip install ouster-sdk"
+            )
         
         # Validate input file
         input_validation = self._validate_file_path(input_path, must_exist=True)
@@ -846,7 +758,7 @@ class OusterWrapper(BaseVendorWrapper):
             "requires_calibration": True,
             "status": "available" if self.sdk_available else "not_installed",
             "sdk_available": self.sdk_available,
-            "installation_method": "python_package" if OUSTER_SDK_AVAILABLE else "cli_tool"
+            "installation_method": "python_package" if self.sdk_available else "unavailable"
         }
     
     def validate_conversion(
