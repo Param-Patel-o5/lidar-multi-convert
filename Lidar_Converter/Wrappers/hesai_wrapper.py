@@ -683,6 +683,8 @@ class HesaiWrapper(BaseVendorWrapper):
                     except (dpkt.dpkt.NeedData, dpkt.dpkt.UnpackError, AttributeError) as e:
                         # Skip malformed packets
                         continue
+                    except ValueError:
+                        raise
                     except Exception as e:
                         self.logger.warning(f"Error processing packet {packet_count}: {e}")
                         continue
@@ -699,6 +701,8 @@ class HesaiWrapper(BaseVendorWrapper):
                 self.logger.info(f"Extracted {point_count:,} points from {valid_packet_count} packets")
                 return all_points
         
+        except ValueError:
+            raise
         except Exception as e:
             self.logger.exception(f"Error in PCAP processing: {e}")
             return None
@@ -749,12 +753,23 @@ class HesaiWrapper(BaseVendorWrapper):
             if len(payload) < 12:
                 return None
 
-            # Header at bytes 6-11 (read dynamically from packet)
-            laser_num = payload[6]   # Actual number of channels (e.g. 128 for PandarXT-32)
-            block_num = payload[7]   # Number of blocks per packet (e.g. 2)
-            dis_unit_code = payload[9] if len(payload) > 9 else 4  # Distance unit in mm
+            # Header at bytes 0-11 (read dynamically from packet)
+            ver_maj = payload[2]
+            ver_min = payload[3]
+            laser_num = payload[6]
+            block_num = payload[7]
+            dis_unit_code = payload[9]
 
-            # Body starts after pre-header (6) + header (6) = 12 bytes
+            # Dispatch strictly on protocol version header fields
+            if ver_maj == 6 and ver_min == 1:
+                return self._parse_xt_v6_1_packet(payload, laser_num, block_num, dis_unit_code)
+            elif not (ver_maj == 1 and ver_min == 4):
+                raise ValueError(
+                    f"Unsupported Hesai packet protocol version {ver_maj}.{ver_min} "
+                    f"(laser_num={laser_num}, block_num={block_num}, len={len(payload)})"
+                )
+
+            # Pandar128E3X (v1.4) path — unchanged
             body_start = 12
             # Pandar128E3X tail section: Functional Safety(17) + Tail(56) + CRC(4) = 77 bytes
             # Older/smaller models use 34 bytes. Derive from packet size dynamically.
@@ -779,9 +794,9 @@ class HesaiWrapper(BaseVendorWrapper):
 
                     azimuth_raw = struct.unpack('<H', payload[block_offset:block_offset+2])[0]
 
-                    # Skip if azimuth is out of range
+                    # Raise on invalid azimuth instead of skipping silently
                     if azimuth_raw > 36000:
-                        continue
+                        raise ValueError(f"Invalid Hesai v1.4 block azimuth: {azimuth_raw}")
 
                     block_azimuth = azimuth_raw / 100.0  # Convert to degrees
 
@@ -796,16 +811,12 @@ class HesaiWrapper(BaseVendorWrapper):
                         distance_raw = struct.unpack('<H', payload[channel_offset:channel_offset+2])[0]
                         reflectivity = payload[channel_offset+2]
 
+                        # Drop only true no-return points (raw distance == 0)
+                        if distance_raw == 0:
+                            continue
+
                         # Convert distance: raw * dis_unit_code mm -> meters
                         distance = distance_raw * (dis_unit_code / 1000.0)
-
-                        # Skip invalid points
-                        if distance <= 0.1 or distance > 200:
-                            continue
-
-                        # Skip low reflectivity (likely noise)
-                        if reflectivity < 5:
-                            continue
 
                         # Calibrated elevation + per-channel azimuth offset
                         elevation = self._get_elevation_angle(channel_idx, sensor_model)
@@ -817,11 +828,15 @@ class HesaiWrapper(BaseVendorWrapper):
 
                         points.append([x, y, z, float(reflectivity)])
 
+                except ValueError:
+                    raise
                 except Exception as e:
                     # Skip problematic blocks
                     self.logger.debug(f"Error parsing block {block_idx}: {e}")
                     continue
         
+        except ValueError:
+            raise
         except Exception as e:
             self.logger.debug(f"Error parsing Hesai packet: {e}")
             return None
@@ -829,6 +844,66 @@ class HesaiWrapper(BaseVendorWrapper):
         if not points:
             return None
         
+        return np.array(points, dtype=np.float32)
+
+    def _parse_xt_v6_1_packet(
+        self,
+        payload: bytes,
+        laser_num: int,
+        block_num: int,
+        dis_unit_code: int,
+    ) -> Optional[np.ndarray]:
+        """
+        Parse Hesai Protocol v6.1 (XT32M1X / PandarXT) UDP packet.
+
+        Layout (Hesai PandarXT / XT32M1X User Manual & pandarXT.h):
+        - Header: 12 B (SOP 0xEEFF, ver=6.1, laser_num, block_num, return_type, dis_unit_mm)
+        - Body: block_num * (2 B azimuth + laser_num * 4 B [uint16 dist, uint8 refl, uint8 conf])
+        - Tail: 28 B (10 B reserved, 1 B echo, 2 B spin_speed RPM, 6 B UTC, 4 B ts, 4 B seq, 1 B factory)
+        """
+        if laser_num != 32:
+            raise ValueError(f"Unsupported Hesai v6.1 laser_num={laser_num} (expected 32 for XT32M1X)")
+
+        body_start = 12
+        unit_size = 4
+        block_size = 2 + laser_num * unit_size
+        expected_body = block_num * block_size
+        expected_total = body_start + expected_body + 28
+        if len(payload) != expected_total:
+            raise ValueError(
+                f"Hesai v6.1 packet length mismatch: got {len(payload)}, expected {expected_total}"
+            )
+
+        body_end = body_start + expected_body
+        spin_speed = struct.unpack('<H', payload[body_end + 11:body_end + 13])[0]
+        dist_scale = dis_unit_code / 1000.0
+
+        # Official pandarXT_elev_angle_map (+15° down to -16°) & laserXTOffset (us)
+        elev_map = [15.0 - ch for ch in range(32)]
+        firetime_us = [1.512 * ch + 0.368 for ch in range(32)]
+
+        points = []
+        for block_idx in range(block_num):
+            block_offset = body_start + block_idx * block_size
+            azimuth_raw = struct.unpack('<H', payload[block_offset:block_offset + 2])[0]
+            if azimuth_raw > 36000:
+                raise ValueError(f"Invalid Hesai v6.1 block azimuth: {azimuth_raw}")
+            block_azimuth = azimuth_raw / 100.0
+
+            for ch in range(laser_num):
+                ch_off = block_offset + 2 + ch * unit_size
+                dist_raw = struct.unpack('<H', payload[ch_off:ch_off + 2])[0]
+                if dist_raw == 0:
+                    continue
+                reflectivity = payload[ch_off + 2]
+                distance = dist_raw * dist_scale
+                firetime_deg = spin_speed * 6e-6 * firetime_us[ch]
+                azimuth = (block_azimuth + firetime_deg) % 360.0
+                x, y, z = self._polar_to_cartesian(distance, azimuth, elev_map[ch])
+                points.append([x, y, z, float(reflectivity)])
+
+        if not points:
+            return None
         return np.array(points, dtype=np.float32)
     
     def _detect_sensor_model_from_pcap(self, pcap_path: str) -> str:

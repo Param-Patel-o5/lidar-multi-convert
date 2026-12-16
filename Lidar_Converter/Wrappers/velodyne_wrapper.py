@@ -654,8 +654,8 @@ class VelodyneWrapper(BaseVendorWrapper):
                     # Convert distance (2mm resolution)
                     distance = distance_raw * 0.002  # Convert to meters
                     
-                    # Skip invalid points
-                    if distance <= 0 or distance > 300:  # Max range check
+                    # Drop only true no-return points (raw distance == 0)
+                    if distance_raw == 0:
                         continue
                     
                     # Calculate elevation angle (simplified - would need calibration data for accuracy)

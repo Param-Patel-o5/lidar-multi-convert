@@ -683,7 +683,8 @@ class LivoxWrapper(BaseVendorWrapper):
                 raise ValueError(f"Truncated Livox CartesianHigh payload: {len(data_bytes)} < {expected}")
             dt = np.dtype([('x', '<i4'), ('y', '<i4'), ('z', '<i4'), ('r', 'u1'), ('tag', 'u1')])
             arr = np.frombuffer(data_bytes[:expected], dtype=dt)
-            pts = np.empty((dot_num, 4), dtype=np.float32)
+            arr = arr[(arr['x'] != 0) | (arr['y'] != 0) | (arr['z'] != 0)]
+            pts = np.empty((len(arr), 4), dtype=np.float32)
             pts[:, 0] = arr['x'] / 1000.0
             pts[:, 1] = arr['y'] / 1000.0
             pts[:, 2] = arr['z'] / 1000.0
@@ -696,7 +697,8 @@ class LivoxWrapper(BaseVendorWrapper):
                 raise ValueError(f"Truncated Livox CartesianLow payload: {len(data_bytes)} < {expected}")
             dt = np.dtype([('x', '<i2'), ('y', '<i2'), ('z', '<i2'), ('r', 'u1'), ('tag', 'u1')])
             arr = np.frombuffer(data_bytes[:expected], dtype=dt)
-            pts = np.empty((dot_num, 4), dtype=np.float32)
+            arr = arr[(arr['x'] != 0) | (arr['y'] != 0) | (arr['z'] != 0)]
+            pts = np.empty((len(arr), 4), dtype=np.float32)
             pts[:, 0] = arr['x'] / 100.0
             pts[:, 1] = arr['y'] / 100.0
             pts[:, 2] = arr['z'] / 100.0
@@ -709,11 +711,12 @@ class LivoxWrapper(BaseVendorWrapper):
                 raise ValueError(f"Truncated Livox Spherical payload: {len(data_bytes)} < {expected}")
             dt = np.dtype([('depth', '<u4'), ('theta', '<u2'), ('phi', '<u2'), ('r', 'u1'), ('tag', 'u1')])
             arr = np.frombuffer(data_bytes[:expected], dtype=dt)
+            arr = arr[arr['depth'] != 0]
             r_m = arr['depth'].astype(np.float64) / 1000.0
             theta = np.radians(arr['theta'].astype(np.float64) / 100.0)
             phi = np.radians(arr['phi'].astype(np.float64) / 100.0)
             sin_t = np.sin(theta)
-            pts = np.empty((dot_num, 4), dtype=np.float32)
+            pts = np.empty((len(arr), 4), dtype=np.float32)
             pts[:, 0] = (r_m * sin_t * np.cos(phi)).astype(np.float32)
             pts[:, 1] = (r_m * sin_t * np.sin(phi)).astype(np.float32)
             pts[:, 2] = (r_m * np.cos(theta)).astype(np.float32)
@@ -1002,12 +1005,13 @@ class LivoxWrapper(BaseVendorWrapper):
                                 y = y_mm / 1000.0
                                 z = z_mm / 1000.0
                                 
-                                # Filter valid points (reasonable range)
-                                if abs(x) < 500 and abs(y) < 500 and abs(z) < 500:
-                                    if preserve_intensity:
-                                        frame_points.append([x, y, z, reflectivity])
-                                    else:
-                                        frame_points.append([x, y, z, 0])
+                                # Drop only true no-return points (local x, y, z all 0)
+                                if x_mm == 0 and y_mm == 0 and z_mm == 0:
+                                    continue
+                                if preserve_intensity:
+                                    frame_points.append([x, y, z, reflectivity])
+                                else:
+                                    frame_points.append([x, y, z, 0])
                             
                             except struct.error:
                                 continue
@@ -1158,6 +1162,7 @@ class LivoxWrapper(BaseVendorWrapper):
                     if payload_len % 14 != 0:
                         raise ValueError(f"Invalid CartesianHigh payload length: {payload_len}")
                     arr = np.frombuffer(payload, dtype=dt_cart_high)
+                    arr = arr[(arr['x'] != 0) | (arr['y'] != 0) | (arr['z'] != 0)]
                     pts = np.empty((len(arr), 4), dtype=np.float32)
                     pts[:, 0] = arr['x'] / 1000.0
                     pts[:, 1] = arr['y'] / 1000.0
@@ -1167,6 +1172,7 @@ class LivoxWrapper(BaseVendorWrapper):
                     if payload_len % 8 != 0:
                         raise ValueError(f"Invalid CartesianLow payload length: {payload_len}")
                     arr = np.frombuffer(payload, dtype=dt_cart_low)
+                    arr = arr[(arr['x'] != 0) | (arr['y'] != 0) | (arr['z'] != 0)]
                     pts = np.empty((len(arr), 4), dtype=np.float32)
                     pts[:, 0] = arr['x'] / 100.0
                     pts[:, 1] = arr['y'] / 100.0
@@ -1176,6 +1182,7 @@ class LivoxWrapper(BaseVendorWrapper):
                     if payload_len % 10 != 0:
                         raise ValueError(f"Invalid Spherical payload length: {payload_len}")
                     arr = np.frombuffer(payload, dtype=dt_spher)
+                    arr = arr[arr['depth'] != 0]
                     r_m = arr['depth'].astype(np.float64) / 1000.0
                     theta = np.radians(arr['theta'].astype(np.float64) / 100.0)
                     phi = np.radians(arr['phi'].astype(np.float64) / 100.0)
