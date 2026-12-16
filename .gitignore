@@ -49,6 +49,7 @@ datasets/
 *.txt
 !requirements.txt
 *.csv
+!evaluation/results/*.csv
 *.bin
 test_output.*
 
@@ -138,9 +139,11 @@ logs/
 CloudCompare/
 CloudCompare_v2.14.alpha_setup_x64.exe
 vc_redist.x64.exe
+Viewer2_2.6.2_Win/
 
 # Results and temp directories
 results/
+!evaluation/results/
 temp/
 tmp/
 manual_convert_out/

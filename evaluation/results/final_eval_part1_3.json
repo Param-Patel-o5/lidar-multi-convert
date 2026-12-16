@@ -1,0 +1,417 @@
+{
+  "specs": {
+    "commit": "d24c886403fb58e5aa0798b9674a4720b19a81f2",
+    "tag_v_paper_freeze": "d24c886403fb58e5aa0798b9674a4720b19a81f2",
+    "os": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 126 Stepping 5, GenuineIntel",
+    "physical_cores": 2,
+    "logical_cores": 4,
+    "ram_total_gb": 7.77,
+    "python_version": "3.13.3",
+    "library_versions": {
+      "ouster-sdk": "0.15.1",
+      "velodyne-decoder": "3.1.0",
+      "dpkt": "1.9.8",
+      "laspy": "2.6.1",
+      "numpy": "2.3.3",
+      "scipy": "1.16.2",
+      "pandas": "2.3.3",
+      "rich": "14.1.0",
+      "tqdm": "4.67.1"
+    }
+  },
+  "detection": [
+    {
+      "file": "hesai_BusyRoad.pcap",
+      "true_vendor": "hesai",
+      "detected_vendor": "hesai",
+      "score": 7.0,
+      "confidence_pct": 48.28,
+      "runner_up": "velodyne (3.75)"
+    },
+    {
+      "file": "hesai_YEG3D_Zone1.pcap",
+      "true_vendor": "hesai",
+      "detected_vendor": "hesai",
+      "score": 9.0,
+      "confidence_pct": 62.07,
+      "runner_up": "velodyne (3.75)"
+    },
+    {
+      "file": "hesai_YEG3D_Zone4.pcap",
+      "true_vendor": "hesai",
+      "detected_vendor": "hesai",
+      "score": 9.0,
+      "confidence_pct": 62.07,
+      "runner_up": "velodyne (3.75)"
+    },
+    {
+      "file": "hesai_YEG3D_Zone7.pcap",
+      "true_vendor": "hesai",
+      "detected_vendor": "hesai",
+      "score": 9.0,
+      "confidence_pct": 62.07,
+      "runner_up": "velodyne (3.75)"
+    },
+    {
+      "file": "HAP_CityRoad.lvx2",
+      "true_vendor": "livox",
+      "detected_vendor": "livox",
+      "score": 3.25,
+      "confidence_pct": 22.41,
+      "runner_up": "None (0.00)"
+    },
+    {
+      "file": "Indoor_sampledata.lvx2",
+      "true_vendor": "livox",
+      "detected_vendor": "livox",
+      "score": 3.25,
+      "confidence_pct": 22.41,
+      "runner_up": "None (0.00)"
+    },
+    {
+      "file": "Outdoor_sampledata.lvx2",
+      "true_vendor": "livox",
+      "detected_vendor": "livox",
+      "score": 3.25,
+      "confidence_pct": 22.41,
+      "runner_up": "None (0.00)"
+    },
+    {
+      "file": "StaticCarIntersection_Livox-HAP.pcap",
+      "true_vendor": "livox",
+      "detected_vendor": "livox",
+      "score": 5.75,
+      "confidence_pct": 39.66,
+      "runner_up": "ouster (0.25)"
+    },
+    {
+      "file": "OS-2-128_v2.5.1-rc.1_1024x10_20230419_100425-000.pcap",
+      "true_vendor": "ouster",
+      "detected_vendor": "ouster",
+      "score": 5.72,
+      "confidence_pct": 39.45,
+      "runner_up": "hesai (0.25)"
+    },
+    {
+      "file": "Urban_Drive_.pcap",
+      "true_vendor": "ouster",
+      "detected_vendor": "ouster",
+      "score": 8.25,
+      "confidence_pct": 56.9,
+      "runner_up": "hesai (0.25)"
+    },
+    {
+      "file": "CarLoop_Velodyne-VLP16.pcap",
+      "true_vendor": "velodyne",
+      "detected_vendor": "velodyne",
+      "score": 8.72,
+      "confidence_pct": 60.14,
+      "runner_up": "hesai (5.47)"
+    },
+    {
+      "file": "Drone_Velodyne-HDL32.pcap",
+      "true_vendor": "velodyne",
+      "detected_vendor": "velodyne",
+      "score": 8.92,
+      "confidence_pct": 61.52,
+      "runner_up": "hesai (5.67)"
+    },
+    {
+      "file": "OfficeWalking_Velodyne-VLS128.pcap",
+      "true_vendor": "velodyne",
+      "detected_vendor": "velodyne",
+      "score": 8.96,
+      "confidence_pct": 61.79,
+      "runner_up": "hesai (5.71)"
+    }
+  ],
+  "slices": [
+    {
+      "file": "hesai_BusyRoad.pcap",
+      "vendor": "hesai",
+      "max_scans": 600,
+      "max_scans_counts": "UDP packets",
+      "success": true,
+      "points": 88310,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -11.585,
+        -177.622,
+        -10.553
+      ],
+      "bbox_max": [
+        176.59,
+        -0.459,
+        25.979
+      ],
+      "range_min": 0.8876,
+      "range_max": 209.6083
+    },
+    {
+      "file": "hesai_YEG3D_Zone1.pcap",
+      "vendor": "hesai",
+      "max_scans": 600,
+      "max_scans_counts": "UDP packets",
+      "success": true,
+      "points": 146100,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -125.263,
+        -130.581,
+        -9.493
+      ],
+      "bbox_max": [
+        139.827,
+        133.158,
+        25.551
+      ],
+      "range_min": 0.496,
+      "range_max": 140.4399
+    },
+    {
+      "file": "hesai_YEG3D_Zone4.pcap",
+      "vendor": "hesai",
+      "max_scans": 600,
+      "max_scans_counts": "UDP packets",
+      "success": true,
+      "points": 114852,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -133.797,
+        -141.596,
+        -17.562
+      ],
+      "bbox_max": [
+        126.247,
+        147.064,
+        23.557
+      ],
+      "range_min": 0.5283,
+      "range_max": 149.3316
+    },
+    {
+      "file": "hesai_YEG3D_Zone7.pcap",
+      "vendor": "hesai",
+      "max_scans": 600,
+      "max_scans_counts": "UDP packets",
+      "success": true,
+      "points": 107738,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -145.824,
+        -140.427,
+        -15.936
+      ],
+      "bbox_max": [
+        129.789,
+        151.166,
+        25.714
+      ],
+      "range_min": 0.9842,
+      "range_max": 151.8556
+    },
+    {
+      "file": "HAP_CityRoad.lvx2",
+      "vendor": "livox",
+      "max_scans": 5,
+      "max_scans_counts": "100k-point units (max_points = max_scans * 100,000)",
+      "success": true,
+      "points": 500000,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        2.455,
+        -91.279,
+        -1.923
+      ],
+      "bbox_max": [
+        203.572,
+        79.865,
+        35.348
+      ],
+      "range_min": 4.468,
+      "range_max": 203.6129
+    },
+    {
+      "file": "Indoor_sampledata.lvx2",
+      "vendor": "livox",
+      "max_scans": 5,
+      "max_scans_counts": "100k-point units (max_points = max_scans * 100,000)",
+      "success": true,
+      "points": 500000,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -18.565,
+        -9.968,
+        -1.175
+      ],
+      "bbox_max": [
+        40.461,
+        52.148,
+        5.703
+      ],
+      "range_min": 0.098,
+      "range_max": 64.6256
+    },
+    {
+      "file": "Outdoor_sampledata.lvx2",
+      "vendor": "livox",
+      "max_scans": 5,
+      "max_scans_counts": "100k-point units (max_points = max_scans * 100,000)",
+      "success": true,
+      "points": 500000,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -69.796,
+        -44.749,
+        -42.641
+      ],
+      "bbox_max": [
+        81.983,
+        46.011,
+        51.339
+      ],
+      "range_min": 0.0987,
+      "range_max": 82.7239
+    },
+    {
+      "file": "StaticCarIntersection_Livox-HAP.pcap",
+      "vendor": "livox",
+      "max_scans": 5,
+      "max_scans_counts": "100k-point units (max_points = max_scans * 100,000)",
+      "success": true,
+      "points": 500001,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        0.426,
+        -73.831,
+        -13.281
+      ],
+      "bbox_max": [
+        199.692,
+        68.393,
+        17.202
+      ],
+      "range_min": 0.6223,
+      "range_max": 204.7399
+    },
+    {
+      "file": "OS-2-128_v2.5.1-rc.1_1024x10_20230419_100425-000.pcap",
+      "vendor": "ouster",
+      "max_scans": 5,
+      "max_scans_counts": "360\u00b0 scans",
+      "success": true,
+      "points": 557368,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -205.906,
+        -308.908,
+        -49.263
+      ],
+      "bbox_max": [
+        365.401,
+        337.48,
+        62.797
+      ],
+      "range_min": 1.2774,
+      "range_max": 430.8802
+    },
+    {
+      "file": "Urban_Drive_.pcap",
+      "vendor": "ouster",
+      "max_scans": 5,
+      "max_scans_counts": "360\u00b0 scans",
+      "success": true,
+      "points": 1080865,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -212.696,
+        -90.317,
+        -8.943
+      ],
+      "bbox_max": [
+        122.943,
+        33.193,
+        15.716
+      ],
+      "range_min": 0.7134,
+      "range_max": 213.12
+    },
+    {
+      "file": "CarLoop_Velodyne-VLP16.pcap",
+      "vendor": "velodyne",
+      "max_scans": 5,
+      "max_scans_counts": "360\u00b0 scans",
+      "success": true,
+      "points": 102690,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -68.941,
+        -109.34,
+        -3.142
+      ],
+      "bbox_max": [
+        86.384,
+        64.655,
+        21.556
+      ],
+      "range_min": 1.8178,
+      "range_max": 110.8337
+    },
+    {
+      "file": "Drone_Velodyne-HDL32.pcap",
+      "vendor": "velodyne",
+      "max_scans": 5,
+      "max_scans_counts": "360\u00b0 scans",
+      "success": true,
+      "points": 142738,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -94.85,
+        -15.374,
+        -33.046
+      ],
+      "bbox_max": [
+        94.481,
+        0.294,
+        15.117
+      ],
+      "range_min": 0.491,
+      "range_max": 95.9194
+    },
+    {
+      "file": "OfficeWalking_Velodyne-VLS128.pcap",
+      "vendor": "velodyne",
+      "max_scans": 5,
+      "max_scans_counts": "360\u00b0 scans",
+      "success": true,
+      "points": 563417,
+      "error": [],
+      "nan_inf": 0,
+      "bbox_min": [
+        -26.986,
+        -25.202,
+        -6.822
+      ],
+      "bbox_max": [
+        48.704,
+        50.224,
+        7.408
+      ],
+      "range_min": 0.9751,
+      "range_max": 62.5316
+    }
+  ]
+}

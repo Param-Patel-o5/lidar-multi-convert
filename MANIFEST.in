@@ -8,9 +8,6 @@ include CONTRIBUTING.md
 # Include package Python code and documentation
 recursive-include Lidar_Converter *.py *.md
 
-# Include Hesai C++ SDK headers, source files, and build configs
-recursive-include Lidar_Converter/Wrappers/hesai_sdk *.h *.hpp *.cc *.cpp *.c CMakeLists.txt *.md LICENSE
-
 # Exclude large sample data, outputs, and build artifacts
 prune Lidar_Converter/Sample_Data
 prune Lidar_Converter/Output
