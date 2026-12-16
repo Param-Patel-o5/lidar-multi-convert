@@ -822,19 +822,26 @@ class LivoxWrapper(BaseVendorWrapper):
             self.logger.debug(f"Opening LVX file: {input_path}")
             
             with open(input_path, 'rb') as f:
-                # Read and parse header
+                # Read Public Header (24 bytes): signature[16], version[4], magic_code[4]
                 header_data = f.read(24)
                 if len(header_data) < 24:
-                    result["error"] = "Invalid LVX file: header too short"
-                    return result
-                
-                # Check magic bytes
+                    raise ValueError("Invalid LVX file: header too short")
+
                 magic = header_data[:10]
                 if magic != b'livox_tech':
-                    result["error"] = f"Invalid LVX magic bytes: {magic}"
-                    return result
-                
-                # Parse header
+                    raise ValueError(f"Invalid LVX magic bytes: {magic!r}")
+
+                # LVX2 places version[4] at bytes 16..19 (version[0] == 2)
+                if header_data[16] == 2:
+                    return self._parse_lvx2_stream(
+                        f,
+                        header_data,
+                        preserve_intensity=preserve_intensity,
+                        max_points=max_points,
+                        max_frames=kwargs.get('max_scans', 1000),
+                    )
+
+                # Parse LVX1 header
                 version_major = header_data[10]
                 version_minor = header_data[11]
                 magic_code = struct.unpack('<I', header_data[12:16])[0]
@@ -1020,9 +1027,156 @@ class LivoxWrapper(BaseVendorWrapper):
                 self.logger.info(f"Extracted {len(all_points):,} points from {frame_count} frames")
                 return all_points
         
+        except ValueError:
+            raise
         except Exception as e:
             self.logger.exception(f"Error extracting points from LVX: {e}")
             return None
+
+    def _parse_lvx2_stream(
+        self,
+        f,
+        pub_header: bytes,
+        preserve_intensity: bool,
+        max_points: Optional[int],
+        max_frames: int = 1000,
+    ) -> Optional[np.ndarray]:
+        """
+        Parse LVX2 stream per official Livox-SDK2 LVX2 specification.
+
+        Layout:
+        - Public Header (24 B): signature[16], version[4], magic_code[4]
+        - Private Header (5 B): frame_duration(uint32), device_count(uint8)
+        - Device Info (63 B * device_count)
+        - Frames: FrameHeader(24 B: curr_offset, next_offset, frame_idx) +
+          Packages: BasePackHeader(27 B, data_type@17, length@18..22) + payload
+        """
+        version = tuple(pub_header[16:20])
+        magic_code = struct.unpack('<I', pub_header[20:24])[0]
+
+        pri_header = f.read(5)
+        if len(pri_header) < 5:
+            raise ValueError("Invalid LVX2 file: private header too short")
+        frame_duration, device_count = struct.unpack('<IB', pri_header)
+
+        dev_bytes_len = 63 * device_count
+        dev_bytes = f.read(dev_bytes_len)
+        if len(dev_bytes) < dev_bytes_len:
+            raise ValueError("Invalid LVX2 file: device info block truncated")
+
+        self.logger.info(
+            f"LVX2 v{version[0]}.{version[1]}.{version[2]}.{version[3]} "
+            f"(magic=0x{magic_code:08x}, frame_duration={frame_duration}ms, devices={device_count})"
+        )
+
+        # Determine file size for final frame bound when next_offset == 0
+        pos_frames = f.tell()
+        f.seek(0, 2)
+        file_size = f.tell()
+        f.seek(pos_frames)
+
+        dt_cart_high = np.dtype([
+            ('x', '<i4'), ('y', '<i4'), ('z', '<i4'), ('r', 'u1'), ('tag', 'u1')
+        ])
+        dt_cart_low = np.dtype([
+            ('x', '<i2'), ('y', '<i2'), ('z', '<i2'), ('r', 'u1'), ('tag', 'u1')
+        ])
+        dt_spher = np.dtype([
+            ('depth', '<u4'), ('theta', '<u2'), ('phi', '<u2'), ('r', 'u1'), ('tag', 'u1')
+        ])
+
+        max_points_limit = max_points if max_points else float('inf')
+        all_points_list = []
+        frame_count = 0
+        points_collected = 0
+        batch_size = 100
+
+        while frame_count < max_frames and points_collected < max_points_limit:
+            fh = f.read(24)
+            if len(fh) == 0:
+                break
+            if len(fh) < 24:
+                raise ValueError("Truncated LVX2 frame header")
+
+            curr_offset, next_offset, _frame_idx = struct.unpack('<QQQ', fh)
+            frame_end = next_offset if next_offset > curr_offset else file_size
+            if frame_end > file_size:
+                raise ValueError(f"LVX2 frame next_offset {frame_end} exceeds file size {file_size}")
+
+            frame_chunks = []
+            while f.tell() < frame_end and points_collected < max_points_limit:
+                ph = f.read(27)
+                if len(ph) < 27:
+                    raise ValueError("Truncated LVX2 package header")
+
+                data_type = ph[17]
+                payload_len = struct.unpack('<I', ph[18:22])[0]
+                payload = f.read(payload_len)
+                if len(payload) < payload_len:
+                    raise ValueError("Truncated LVX2 package payload")
+
+                if data_type == 0x00:
+                    # kLivoxLidarImuData: skip IMU packets
+                    continue
+                elif data_type == 0x01:
+                    if payload_len % 14 != 0:
+                        raise ValueError(f"Invalid CartesianHigh payload length: {payload_len}")
+                    arr = np.frombuffer(payload, dtype=dt_cart_high)
+                    pts = np.empty((len(arr), 4), dtype=np.float32)
+                    pts[:, 0] = arr['x'] / 1000.0
+                    pts[:, 1] = arr['y'] / 1000.0
+                    pts[:, 2] = arr['z'] / 1000.0
+                    pts[:, 3] = arr['r'] if preserve_intensity else 0.0
+                elif data_type == 0x02:
+                    if payload_len % 8 != 0:
+                        raise ValueError(f"Invalid CartesianLow payload length: {payload_len}")
+                    arr = np.frombuffer(payload, dtype=dt_cart_low)
+                    pts = np.empty((len(arr), 4), dtype=np.float32)
+                    pts[:, 0] = arr['x'] / 100.0
+                    pts[:, 1] = arr['y'] / 100.0
+                    pts[:, 2] = arr['z'] / 100.0
+                    pts[:, 3] = arr['r'] if preserve_intensity else 0.0
+                elif data_type == 0x03:
+                    if payload_len % 10 != 0:
+                        raise ValueError(f"Invalid Spherical payload length: {payload_len}")
+                    arr = np.frombuffer(payload, dtype=dt_spher)
+                    r_m = arr['depth'].astype(np.float64) / 1000.0
+                    theta = np.radians(arr['theta'].astype(np.float64) / 100.0)
+                    phi = np.radians(arr['phi'].astype(np.float64) / 100.0)
+                    sin_t = np.sin(theta)
+                    pts = np.empty((len(arr), 4), dtype=np.float32)
+                    pts[:, 0] = (r_m * sin_t * np.cos(phi)).astype(np.float32)
+                    pts[:, 1] = (r_m * sin_t * np.sin(phi)).astype(np.float32)
+                    pts[:, 2] = (r_m * np.cos(theta)).astype(np.float32)
+                    pts[:, 3] = arr['r'] if preserve_intensity else 0.0
+                else:
+                    raise ValueError(f"Unsupported LVX2 package data_type: 0x{data_type:02x}")
+
+                if len(pts) > 0:
+                    frame_chunks.append(pts)
+                    points_collected += len(pts)
+
+            if frame_chunks:
+                all_points_list.extend(frame_chunks)
+                if len(all_points_list) >= batch_size:
+                    all_points_list = [np.vstack(all_points_list)]
+
+            frame_count += 1
+            if next_offset > curr_offset:
+                f.seek(next_offset)
+            else:
+                break
+
+        if not all_points_list:
+            self.logger.error("No point cloud packages found in LVX2 file")
+            return None
+
+        all_points = np.vstack(all_points_list) if len(all_points_list) > 1 else all_points_list[0]
+        if max_points is not None and len(all_points) > max_points:
+            all_points = all_points[:max_points]
+
+        self.logger.info(f"Extracted {len(all_points):,} points from {frame_count} LVX2 frames")
+        return all_points
     
     def _create_las_file(self, points: np.ndarray, output_path: str, preserve_intensity: bool) -> None:
         """
