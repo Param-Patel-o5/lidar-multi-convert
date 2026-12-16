@@ -15,27 +15,34 @@ lidar-converter --log-level ERROR --output-format json health
 
 On Windows, if Rich tables error on Unicode, keep `--output-format json`.
 
-## Vendor SDKs vs what `pip` can install
+## Vendor SDKs and Project-Native Parsers
 
-| Vendor | Shipped Python path | `pip install` vendor SDK? |
-|--------|---------------------|---------------------------|
-| **Ouster** | **`ouster-sdk`** | Yes — already a dependency (`ouster-sdk`). |
-| **Velodyne** | **dpkt** + in-repo parsers | No — there is no official Velodyne Python SDK on PyPI; the wrapper uses **dpkt** (optional VeloView CLI if you install the desktop app separately). |
-| **Livox** | **dpkt** for PCAP (primary) | **openpylivox** / **openpylivox-pkg** are **not** published on PyPI under those names in a way that `pip install` can resolve here; PCAP conversion still works via **dpkt**. Optional: install **Livox Viewer** on Windows if you want the wrapper to detect `livox_viewer`. |
-| **Hesai** | **dpkt** fallback unless native lib is built | **No** `hesai-sdk` wheel on PyPI for this project. The repo may contain **`Lidar_Converter/Wrappers/hesai_sdk/`** (C++ SDK sources); the wrapper looks for a **built** `PandarGeneralSDK.dll` / `.so` under `hesai_sdk/build/`. If not built, conversion uses **dpkt** (same as today). |
+| Vendor | Backend | `pip install` / Requirement |
+|--------|---------|-----------------------------|
+| **Ouster** | **`ouster-sdk>=0.15.1`** | Required dependency (no `ouster-cli` fallback; raises `RuntimeError` if missing). Needs companion `.json` metadata. |
+| **Velodyne** | **`velodyne-decoder>=3.1.0`** | Required dependency (no `dpkt` fallback; raises `RuntimeError` if missing). Model auto-detected from filename (`VLP-16` default). |
+| **Livox** | **Project-native `dpkt` + `np.frombuffer`** (PCAP) / **frame walker + `np.frombuffer`** (LVX2) | Uses `dpkt` and `numpy` (both required dependencies). LVX2 applies `DeviceInfo` extrinsics (`roll, pitch, yaw` in deg, `x, y, z` in cm `/ 100.0` → m) when `extrinsic_enable == 1`. **LVX1 is untested.** |
+| **Hesai** | **Project-native `dpkt` + `struct`** | Uses `dpkt` (required dependency). Supports protocol `v1.4` (Pandar128E3X, calibrated CSV angle tables) and `v6.1` (XT32M1X, nominal `+15°..-16°` elevation + firing-time correction); other versions raise `ValueError`. |
 
-Commands attempted (for reference):
+### Output Semantics & Limitations
 
-```text
-pip install openpylivox openpylivox-pkg   # No matching distribution (typical)
-pip index versions hesai-sdk            # Not found on PyPI
+- **Coordinate frame**: All outputs contain **unreferenced sensor-frame coordinates in metres** (no CRS, EPSG, or WKT metadata).
+- **Point filtering**: Only true no-return points (`raw distance == 0`, or local `(x, y, z) == (0, 0, 0)` before extrinsics) are dropped.
+- **No reference-decoder validation**: Point-by-point validation against external vendor tools (Hesai C++ SDK / PandarView, Livox SDK2 / Livox Viewer) has not been performed.
+- **`--max-scans` units**: Ouster & Velodyne count 360° scan rotations; Hesai counts valid UDP packets; Livox counts `100,000`-point units (`max_points = max_scans * 100,000`).
+
+## Reproducing `v-paper-freeze` Evaluation & Ablation
+
+```bash
+python evaluation/run_final_evaluation.py --sample-dir Lidar_Converter/Sample_Data --output-dir Lidar_Converter/Output --reps 5
+python evaluation/run_detection_ablation.py --sample-dir Lidar_Converter/Sample_Data --output-dir Lidar_Converter/Output
 ```
 
-To use the native Hesai SDK you must compile the vendor C++ SDK and place the library in `hesai_sdk/build/` as documented in Hesai’s SDK package.
+Reference outputs are archived in `evaluation/results/` (`final_eval_report.md`, `final_eval_timings.csv`, `detection_ablation.md`, `detection_ablation.csv`).
 
 ## Manual CLI checks (sample PCAPs)
 
-Adjust paths to your machine. Examples use **`--max-scans 100`** (raise toward `1000` or omit for full files).  
+Adjust paths to your machine. Examples use **`--max-scans 5`** (for Hesai, `--max-scans 600` packets; raise or omit for full files).  
 Ouster needs metadata: use the JSON next to the PCAP or `-c` to the JSON path.
 
 ### Velodyne (VLP-16 sample)
@@ -43,11 +50,11 @@ Ouster needs metadata: use the JSON next to the PCAP or `-c` to the JSON path.
 ```bash
 python -m Lidar_Converter.cli --output-format json detect "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap"
 
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap" -o manual_convert_out/velodyne/out.las  --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap" -o manual_convert_out/velodyne/out.laz --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap" -o manual_convert_out/velodyne/out.pcd --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap" -o manual_convert_out/velodyne/out.bin --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap" -o manual_convert_out/velodyne/out.csv --max-scans 100
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap" -o manual_convert_out/velodyne/out.las  --max-scans 5
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap" -o manual_convert_out/velodyne/out.laz --max-scans 5
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap" -o manual_convert_out/velodyne/out.pcd --max-scans 5
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap" -o manual_convert_out/velodyne/out.bin --max-scans 5
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarLoop_Velodyne-VLP16.pcap" -o manual_convert_out/velodyne/out.csv --max-scans 5
 ```
 
 ### Hesai
@@ -55,11 +62,11 @@ python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Velodyne/CarL
 ```bash
 python -m Lidar_Converter.cli --output-format json detect "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap"
 
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap" -o manual_convert_out/hesai/out.las  --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap" -o manual_convert_out/hesai/out.laz --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap" -o manual_convert_out/hesai/out.pcd --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap" -o manual_convert_out/hesai/out.bin --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap" -o manual_convert_out/hesai/out.csv --max-scans 100
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap" -o manual_convert_out/hesai/out.las  --max-scans 600
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap" -o manual_convert_out/hesai/out.laz --max-scans 600
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap" -o manual_convert_out/hesai/out.pcd --max-scans 600
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap" -o manual_convert_out/hesai/out.bin --max-scans 600
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_BusyRoad.pcap" -o manual_convert_out/hesai/out.csv --max-scans 600
 ```
 
 ### Livox
@@ -67,11 +74,11 @@ python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/hesai/hesai_B
 ```bash
 python -m Lidar_Converter.cli --output-format json detect "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap"
 
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap" -o manual_convert_out/livox/out.las  --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap" -o manual_convert_out/livox/out.laz --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap" -o manual_convert_out/livox/out.pcd --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap" -o manual_convert_out/livox/out.bin --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap" -o manual_convert_out/livox/out.csv --max-scans 100
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap" -o manual_convert_out/livox/out.las  --max-scans 2
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap" -o manual_convert_out/livox/out.laz --max-scans 2
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap" -o manual_convert_out/livox/out.pcd --max-scans 2
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap" -o manual_convert_out/livox/out.bin --max-scans 2
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticCarIntersection_Livox-HAP.pcap" -o manual_convert_out/livox/out.csv --max-scans 2
 ```
 
 ### Ouster (metadata JSON required)
@@ -79,11 +86,11 @@ python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/Livox/StaticC
 ```bash
 python -m Lidar_Converter.cli --output-format json detect "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap"
 
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap" -o manual_convert_out/ouster/out.las  -c "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.json" --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap" -o manual_convert_out/ouster/out.laz -c "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.json" --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap" -o manual_convert_out/ouster/out.pcd -c "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.json" --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap" -o manual_convert_out/ouster/out.bin -c "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.json" --max-scans 100
-python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap" -o manual_convert_out/ouster/out.csv -c "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.json" --max-scans 100
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap" -o manual_convert_out/ouster/out.las  -c "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.json" --max-scans 2
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap" -o manual_convert_out/ouster/out.laz -c "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.json" --max-scans 2
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap" -o manual_convert_out/ouster/out.pcd -c "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.json" --max-scans 2
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap" -o manual_convert_out/ouster/out.bin -c "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.json" --max-scans 2
+python -m Lidar_Converter.cli convert "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.pcap" -o manual_convert_out/ouster/out.csv -c "Lidar_Converter/Sample_Data/ouster/Urban_Drive_.json" --max-scans 2
 ```
 
 Use `--output-format json` on `convert` to print `points_converted`, `conversion_time`, and `detection_confidence` for metrics.

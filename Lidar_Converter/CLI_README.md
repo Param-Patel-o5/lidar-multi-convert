@@ -63,10 +63,21 @@ lidar-converter convert scan.pcap -o out.las -c scan.json --max-scans 10
 
 - `-o`, `--output` — output file path  
 - `-f`, `--format` — `las`, `laz`, `pcd`, `bin`, `csv` (optional if extension is clear)  
-- `--max-scans` — limit scans for faster tests (default in CLI: 1000)  
+- `--max-scans` — limit data processed for faster tests (default in CLI: `1000`). What it counts depends on the vendor:
+  - **Ouster / Velodyne**: 360° scan rotations
+  - **Hesai**: valid UDP packets (`valid_packet_count >= max_scans`)
+  - **Livox**: `100,000`-point units (`max_points = max_scans * 100,000`)
 - `-c`, `--calibration` — calibration / metadata file  
 - `--validate` — validate output after conversion  
 - `--no-intensity` — drop intensity  
+
+## Output Semantics, Backends, and Limitations
+
+- **Coordinates**: Outputs contain **unreferenced sensor-frame coordinates in metres** (no CRS, EPSG, or WKT metadata).
+- **Point filtering**: Only true no-return points (`raw distance == 0`, or local `(x, y, z) == (0, 0, 0)` before extrinsics) are dropped.
+- **LVX2 extrinsics**: `DeviceInfo` extrinsics are applied when `extrinsic_enable == 1` (`roll, pitch, yaw` in degrees via `Rz(yaw) @ Ry(pitch) @ Rx(roll)`, `x, y, z` in cm `/ 100.0` → metres).
+- **Backends**: Ouster (`ouster-sdk>=0.15.1`) and Velodyne (`velodyne-decoder>=3.1.0`) require their SDK packages (no fallback decoders; `RuntimeError` raised if missing). Hesai and Livox use this project's own Python/NumPy parsers.
+- **Limitations**: No reference-decoder validation has been performed against vendor tools; LVX1 is untested; Hesai supports protocol `v1.4` (Pandar128E3X) and `v6.1` (XT32M1X) only (other versions raise `ValueError`).
 
 ## `batch`
 

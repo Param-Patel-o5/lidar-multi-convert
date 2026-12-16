@@ -8,10 +8,10 @@ All vendor wrappers follow the same architecture pattern:
 
 ```
 BaseVendorWrapper (abstract base class)
-    ├── OusterWrapper ✅ (implemented - Python SDK)
-    ├── VelodyneWrapper ✅ (implemented - dpkt parsing)
-    ├── HesaiWrapper (planned)
-    ├── LivoxWrapper (planned)
+    ├── OusterWrapper ✅ (implemented - ouster-sdk, required)
+    ├── VelodyneWrapper ✅ (implemented - velodyne-decoder, required)
+    ├── HesaiWrapper ✅ (implemented - project-native dpkt + struct parser)
+    ├── LivoxWrapper ✅ (implemented - project-native dpkt/LVX2 NumPy parser)
     ├── RIEGLWrapper (planned)
     └── SICKWrapper (planned)
 ```
@@ -29,9 +29,9 @@ BaseVendorWrapper (abstract base class)
 ### Basic Usage
 
 ```python
-from Wrappers import OusterWrapper, VelodyneWrapper
+from Lidar_Converter.Wrappers import OusterWrapper, VelodyneWrapper, HesaiWrapper, LivoxWrapper
 
-# Ouster conversion (requires ouster-sdk)
+# Ouster conversion (requires ouster-sdk; no fallback)
 ouster_wrapper = OusterWrapper()
 if ouster_wrapper.sdk_available:
     result = ouster_wrapper.convert_to_las(
@@ -40,13 +40,13 @@ if ouster_wrapper.sdk_available:
         calibration_file="metadata.json"  # Required for Ouster
     )
 
-# Velodyne conversion (uses dpkt fallback)
+# Velodyne conversion (requires velodyne-decoder; no fallback)
 velodyne_wrapper = VelodyneWrapper()
 if velodyne_wrapper.sdk_available:
     result = velodyne_wrapper.convert_to_las(
         input_path="velodyne_data.pcap",
         output_path="output.las",
-        sensor_model="VLP-16"  # Optional, auto-detected if not provided
+        sensor_model="VLP-16"  # Optional, auto-detected from filename
     )
 
 # Check results
@@ -61,16 +61,15 @@ else:
 ### Integration with converter.py
 
 ```python
-from converter import LiDARConverter
+from Lidar_Converter.converter import LiDARConverter
+from Lidar_Converter.detector import VendorDetector
+from Lidar_Converter.Wrappers import OusterWrapper, VelodyneWrapper
 
 # Automatic vendor detection and conversion
 converter = LiDARConverter()
 result = converter.convert("file.pcap", "output.las")
 
 # Manual wrapper usage
-from detector import VendorDetector
-from Wrappers import OusterWrapper, VelodyneWrapper
-
 detector = VendorDetector()
 detection_result = detector.detect_vendor("file.pcap")
 
@@ -112,15 +111,27 @@ See `ouster_wrapper.py` and `velodyne_wrapper.py` as reference implementations.
 
 ## Current Implementations
 
+All wrappers output **unreferenced sensor-frame coordinates in metres** (no CRS/EPSG/WKT metadata) and drop only true no-return points (`raw distance == 0`, or local `(x, y, z) == (0, 0, 0)` before extrinsics). No reference-decoder validation against external vendor tools has been performed.
+
 ### OusterWrapper
-- **SDK**: Uses official Ouster Python SDK (ouster-sdk)
-- **Requirements**: Requires JSON metadata file
+- **SDK**: Requires `ouster-sdk>=0.15.1` (no `ouster-cli` fallback; raises `RuntimeError` if missing)
+- **Requirements**: Companion `.json` metadata file
 - **Sensors**: OS-0, OS-1, OS-2, OS-Dome series (16/32/64/128 channels)
-- **Features**: Full SDK integration with coordinate transformations
+- **`max_scans`**: Counts 360° scan rotations
 
 ### VelodyneWrapper  
-- **SDK**: Uses dpkt for PCAP parsing (no vendor SDK required)
-- **Requirements**: Only PCAP file needed
+- **SDK**: Requires `velodyne-decoder>=3.1.0` (no `dpkt` fallback; raises `RuntimeError` if missing)
+- **Requirements**: Only PCAP file needed; model auto-detected from filename (`VLP-16` default)
 - **Sensors**: VLP-16, VLP-32C, HDL-32E, HDL-64E, VLS-128
-- **Features**: Manual packet parsing with coordinate conversion
+- **`max_scans`**: Counts 360° scan rotations
+
+### HesaiWrapper
+- **Parser**: Project-native `dpkt` + `struct` parser
+- **Supported protocols**: `v1.4` (Pandar128E3X, calibrated CSV angle tables) and `v6.1` (XT32M1X, 32 channels, nominal `+15°..-16°` elevation + firing-time correction); other protocol versions raise `ValueError`
+- **`max_scans`**: Counts valid UDP packets (`valid_packet_count >= max_scans`)
+
+### LivoxWrapper
+- **Parser**: Project-native `dpkt` + `np.frombuffer` (PCAP `LivoxLidarEthernetPacket`) and frame/package walker + `np.frombuffer` (LVX2). LVX1 and CSV paths are also present (`LVX1` is untested).
+- **Extrinsics**: LVX2 applies `DeviceInfo` extrinsics when `extrinsic_enable == 1` (`roll, pitch, yaw` in degrees via `Rz(yaw) @ Ry(pitch) @ Rx(roll)`, `x, y, z` in cm `/ 100.0` → metres)
+- **`max_scans`**: Counts `100,000`-point units (`max_points = max_scans * 100,000`)
 

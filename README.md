@@ -1,23 +1,23 @@
 # LiDAR Converter
 
-A vendor-agnostic LiDAR data conversion system that automatically identifies the sensor manufacturer from raw PCAP files and converts the data into standard point cloud formats. The system derives the vendor from six packet-level signals using a weighted scoring mechanism — no manual configuration or prior knowledge of the source sensor is required. Output is written to LAS, LAZ, PCD, BIN (KITTI), PLY, or CSV with a single CLI command.
+A vendor-agnostic LiDAR data conversion system that automatically identifies the sensor manufacturer from raw PCAP/LVX2 files and converts the data into standard point cloud formats. The system derives the vendor from six packet- and file-level signals using a weighted scoring mechanism — no manual configuration or prior knowledge of the source sensor is required. Output is written to LAS, LAZ, PCD, BIN (KITTI), or CSV in unreferenced sensor-frame coordinates (metres, no CRS).
 
 ## Features
 
-- 🔍 **Automatic Vendor Detection**: Multi-method detection using UDP ports, packet structure, magic bytes, and companion files
-- 🔄 **Multi-Vendor Support**: Supports Ouster, Velodyne, and Livox sensors with unified conversion pipeline
-- 📦 **Multiple Output Formats**: Converts to LAS, LAZ, PCD, BIN (KITTI), and CSV formats
-- ⚡ **Optimized Processing**: Fast conversion with configurable scan limits and streaming PCAP processing
+- 🔍 **Automatic Vendor Detection**: Multi-method detection using UDP ports, packet structure, magic bytes, companion files, packet size, and file extension
+- 🔄 **Multi-Vendor Support**: Supports Ouster, Velodyne, Hesai, and Livox sensors with a unified conversion pipeline
+- 📦 **Multiple Output Formats**: Converts to LAS, LAZ, PCD, BIN (KITTI), and CSV formats (sensor-frame XYZ in metres, no CRS metadata)
+- ⚡ **Optimized Processing**: SDK-backed C++ bindings for Ouster/Velodyne and vectorized NumPy decoding for Livox PCAP/LVX2, with configurable `--max-scans` limiting
 - 🛠️ **Easy Integration**: Simple Python API and comprehensive CLI for automation
 - 🏥 **Health Monitoring**: Built-in health checks and SDK validation
 - 📊 **Batch Processing**: Convert multiple files efficiently with progress tracking
 
 ## Supported Sensors
 
-- ✅ **Ouster**: OS-0, OS-1, OS-2, OS-Dome series (16/32/64/128 channels)
-- ✅ **Velodyne**: VLP-16, VLP-32C, HDL-32E, HDL-64E, VLS-128
-- ✅ **Livox**: Avia, Horizon, Tele-15, Mid-40/70 (All formats supported)
-- ✅ **Hesai**: Pandar128E3X (128ch, calibrated angle tables), PandarXT-32, PandarXT-16, Pandar64, Pandar40P, PandarQT
+- ✅ **Ouster**: OS-0, OS-1, OS-2, OS-Dome series (16/32/64/128 channels) via `ouster-sdk`
+- ✅ **Velodyne**: VLP-16, VLP-32C, HDL-32E, HDL-64E, VLS-128 via `velodyne-decoder`
+- ✅ **Hesai**: Pandar128E3X (protocol `v1.4`, calibrated angle tables) and XT32M1X / PandarXT-32 (protocol `v6.1`, 32 channels, nominal `+15°..-16°` elevation + firing-time correction); other Hesai protocol versions raise `ValueError`
+- ✅ **Livox**: HAP (PCAP `LivoxLidarEthernetPacket`) and LVX2 (data types `0x01` CartesianHigh, `0x02` CartesianLow, `0x03` Spherical; `0x00` IMU skipped; `DeviceInfo` extrinsics applied when `extrinsic_enable == 1`). LVX1 and CSV paths are also present (`LVX1` is untested).
 - 🚧 **RoboSense**: RS-LiDAR-M1, RS-Ruby, RS-Helios (planned)
 
 ## Supported Formats
@@ -50,7 +50,7 @@ A vendor-agnostic LiDAR data conversion system that automatically identifies the
 
 #### LAS (ASPRS Standard)
 - Industry-standard format for LiDAR data exchange
-- Includes point coordinates (X, Y, Z) and intensity
+- Includes unreferenced sensor-frame coordinates (X, Y, Z in metres, no CRS/EPSG/WKT metadata) and intensity
 - Compatible with CloudCompare, PDAL, QGIS, ArcGIS
 - File size: ~30-40 MB per million points
 
@@ -94,12 +94,12 @@ A vendor-agnostic LiDAR data conversion system that automatically identifies the
 
 ### SDK Notes
 
-| Vendor | SDK | Status |
-|--------|-----|--------|
-| Ouster | `ouster-sdk` (PyPI) | Full SDK — accurate point cloud extraction |
-| Velodyne | `velodyne-decoder` (PyPI) | Full SDK — supports VLP-16, VLP-32C, HDL-32E, HDL-64E, VLS-128 |
-| Hesai | C++ SDK (Linux only, bundled in `Wrappers/hesai_sdk/`) | dpkt-based parsing on Windows with official Pandar128E3X angle correction tables |
-| Livox | No Python SDK available | dpkt-based parsing for PCAP; native parser for LVX/LVX2 |
+| Vendor | Parser / SDK | Status |
+|--------|--------------|--------|
+| Ouster | `ouster-sdk>=0.15.1` (PyPI, required) | Required C++ SDK bindings (no fallback; raises `RuntimeError` if missing). Requires companion `.json` metadata. |
+| Velodyne | `velodyne-decoder>=3.1.0` (PyPI, required) | Required C++ SDK bindings (no fallback; raises `RuntimeError` if missing). Model auto-detected from filename (`VLP-16` default). |
+| Hesai | Project-native Python parser (`dpkt` + `struct`) | Supports protocol `v1.4` (Pandar128E3X, calibrated CSV angle tables) and `v6.1` (XT32M1X, nominal elevation + firing-time correction); other versions raise `ValueError`. |
+| Livox | Project-native Python/NumPy parser (`dpkt` + `np.frombuffer`) | Decodes PCAP (`LivoxLidarEthernetPacket`) and LVX2 (frame/package walker + `DeviceInfo` extrinsics). LVX1 is untested. |
 
 
 ### Install from PyPI (Recommended)
@@ -139,14 +139,23 @@ lidar-converter health
 # or: python -m Lidar_Converter.cli health
 ```
 
-### SDK vs PCAP parsing
+### SDK vs Project-Native Parsers
 
 | Vendor | Conversion backend | Notes |
 |--------|-------------------|--------|
-| Ouster | **ouster-sdk** (PyPI, C++ bindings) | Requires companion `.json` metadata file next to the PCAP. |
-| Velodyne | **velodyne-decoder** (PyPI, C++ bindings) | Model auto-detected from filename; dpkt used as fallback if not installed. |
-| Livox | **dpkt** (PCAP) / native parser (LVX/LVX2) | No Python SDK exists for file conversion. dpkt is the primary method. |
-| Hesai | **dpkt** (Windows) / C++ SDK if built on Linux | Model auto-detected from packet header (`laser_num`). Pandar128E3X uses official per-channel elevation + azimuth correction tables from the angle correction CSV. |
+| Ouster | **ouster-sdk** (PyPI, required) | Requires companion `.json` metadata file next to the PCAP (or `-c`). Raises `RuntimeError` if `ouster-sdk` is missing. |
+| Velodyne | **velodyne-decoder** (PyPI, required) | Model auto-detected from filename (defaults to `VLP-16`). Raises `RuntimeError` if `velodyne-decoder` is missing. |
+| Livox | **dpkt** + **NumPy** (PCAP) / frame walker + **NumPy** (LVX2) | Project-native parsers. Applies `DeviceInfo` extrinsics (`roll, pitch, yaw` in degrees via `Rz(yaw) @ Ry(pitch) @ Rx(roll)`, `x, y, z` in cm `/ 100.0` → metres) when `extrinsic_enable == 1`. LVX1 is untested. |
+| Hesai | **dpkt** + `struct` | Project-native parser. Dispatches on protocol version: `v1.4` (Pandar128E3X, calibrated CSV angle tables) and `v6.1` (XT32M1X, nominal `+15°..-16°` elevation + firing-time correction); other versions raise `ValueError`. |
+
+### Coordinate Reference, Point Filtering, and Limitations
+
+- **Coordinate Frame**: All outputs store **unreferenced sensor-frame coordinates in metres** (no CRS, EPSG, or WKT metadata is written).
+- **No-Return Filtering**: Only true no-return points (`raw distance == 0`, or local `(x, y, z) == (0, 0, 0)` before extrinsics) are dropped.
+- **Limitations**:
+  - **No reference-decoder validation**: Point-by-point comparison against compiled Hesai C++ SDK / PandarView or headless Livox SDK2 / Livox Viewer CLI has not been performed.
+  - **LVX1 untested**: No LVX v1 sample capture is available in `Sample_Data`.
+  - **Hesai protocol scope**: Only protocol `v1.4` (Pandar128E3X) and `v6.1` (XT32M1X) are implemented; other Hesai protocol versions raise `ValueError`.
 
 GitHub source repo: **[github.com/Param-Patel-o5/lidar-multi-convert](https://github.com/Param-Patel-o5/lidar-multi-convert)** (PyPI package name remains `lidar-converter`).
 
@@ -231,27 +240,27 @@ converter.convert("scan.pcap", "analysis.csv")  # Auto-detects CSV format
 ### Command Line Usage
 
 ```bash
-# Check system health
-python Lidar_Converter/cli.py health
+# Check system health (use --output-format json on Windows if Rich tables error on Unicode)
+lidar-converter --output-format json health
 
 # Detect vendor automatically
-python Lidar_Converter/cli.py detect data.pcap
+lidar-converter --output-format json detect data.pcap
 
 # Convert - format auto-detected from file extension (no --format flag needed!)
-python Lidar_Converter/cli.py convert data.pcap -o output.las --max-scans 1000
-python Lidar_Converter/cli.py convert data.pcap -o output.laz --max-scans 1000
-python Lidar_Converter/cli.py convert data.pcap -o output.pcd --max-scans 1000
-python Lidar_Converter/cli.py convert data.pcap -o output.bin --max-scans 1000
-python Lidar_Converter/cli.py convert data.pcap -o output.csv --max-scans 1000
+lidar-converter convert data.pcap -o output.las --max-scans 10
+lidar-converter convert data.pcap -o output.laz --max-scans 10
+lidar-converter convert data.pcap -o output.pcd --max-scans 10
+lidar-converter convert data.pcap -o output.bin --max-scans 10
+lidar-converter convert data.pcap -o output.csv --max-scans 10
 
 # Or explicitly specify format (optional)
-python Lidar_Converter/cli.py convert data.pcap -o output.laz --format laz
+lidar-converter convert data.pcap -o output.laz --format laz --max-scans 10
 
-# Batch convert multiple files (preserves format from output path)
-python Lidar_Converter/cli.py batch ./data_dir -o ./output_dir
+# Batch convert multiple files
+lidar-converter batch ./data_dir -o ./output_dir --max-scans 10
 
 # Convert with validation
-python Lidar_Converter/cli.py convert data.pcap -o output.las --validate
+lidar-converter convert data.pcap -o output.las --max-scans 10 --validate
 ```
 
 ## Project Structure
@@ -278,34 +287,49 @@ lidar-converter/   # PyPI name; clone: lidar-multi-convert
 └── .gitignore
 ```
 
-## Performance
+## Performance & Evaluation (`v-paper-freeze`)
 
-The converter is optimized for fast processing with configurable scan limits:
+All numbers below come from `evaluation/results/` (`final_eval_report.md`, `final_eval_timings.csv`, and `detection_ablation.md`), measured on `v-paper-freeze` (`d24c886`, Windows 11, 2 physical / 4 logical Intel cores, 7.77 GiB RAM, Python 3.13.3). Each throughput row reports mean ± std across 5 repeats (after 1 warm-up run discarded) for `LiDARConverter.convert()` internal time.
 
-### Processing Speed (50 scans, measured on real sample data)
+| Decoder Path | File | `max_scans` | Points | Internal Mean ± Std (pts/s) |
+|---|---|---|---|---|
+| **Ouster** (`ouster-sdk`) | `Urban_Drive_.pcap` | 5 | 1,080,865 | 2,131,993 ± 434,401 |
+| **Velodyne** (`velodyne-decoder`) | `OfficeWalking_Velodyne-VLS128.pcap` | 5 | 563,417 | 2,102,205 ± 48,499 |
+| **Livox PCAP** (NumPy `frombuffer`) | `StaticCarIntersection_Livox-HAP.pcap` | 5 | 500,001 | 1,063,435 ± 130,972 |
+| **Livox LVX2** (NumPy `frombuffer`) | `Outdoor_sampledata.lvx2` | 5 | 500,000 | 1,035,580 ± 176,202 |
+| **Hesai Pandar128** (Python `struct`) | `hesai_BusyRoad.pcap` | 3,500 | 587,498 | 94,446 ± 3,594 |
+| **Hesai XT32M1X** (Python `struct`) | `hesai_YEG3D_Zone1.pcap` | 2,000 | 485,464 | 104,744 ± 2,661 |
 
-| Vendor | Backend | Points | Time | Pts/sec |
-|--------|---------|--------|------|---------|
-| Ouster OS (urban drive) | ouster-sdk (C++) | 11,353,627 | 8.73s | ~1.3M/s |
-| Velodyne VLP-16 | velodyne-decoder (C++) | 1,014,855 | 0.52s | ~2.0M/s |
-| Velodyne VLS-128 | velodyne-decoder (C++) | 5,568,032 | 4.16s | ~1.3M/s |
-| Hesai Pandar128E3X | dpkt (Python) | 12,026 | 0.16s | ~75K/s |
-| Livox HAP (PCAP) | dpkt (Python) | 100,008 | 0.77s | ~130K/s |
+See [`evaluation/results/final_eval_report.md`](evaluation/results/final_eval_report.md) for all 3 load levels per path and wall-clock CLI timings.
 
-SDK-backed vendors (Ouster, Velodyne) process **1–2 million points/second** — comparable to industry-standard tools. dpkt-based vendors (Hesai, Livox) are **10–30x slower** because all packet parsing happens in pure Python. For Hesai and Livox, use `--max-scans` to limit processing during development.
-
-### Scan Limiting
-Use `--max-scans` to process only a portion of the file for faster testing:
+### Reproducing the Evaluation
 
 ```bash
-# Process only first 10 scans (fast preview)
-python Lidar_Converter/cli.py convert data.pcap -o output.las --max-scans 10
+# Full evaluation: specs, 13-file detection, 13-file slice checks, and 6-path throughput benchmarks
+python evaluation/run_final_evaluation.py --sample-dir Lidar_Converter/Sample_Data --output-dir Lidar_Converter/Output --reps 5
 
-# Process full file (omit --max-scans)
-python Lidar_Converter/cli.py convert data.pcap -o output.las
+# Detection ablation study across all 9 signal configurations (13 files)
+python evaluation/run_detection_ablation.py --sample-dir Lidar_Converter/Sample_Data --output-dir Lidar_Converter/Output
 ```
 
-**Note**: Livox uses point-based limiting internally (1 scan ≈ 100,000 points) for optimal performance.
+### Scan Limiting (`--max-scans`)
+
+What `--max-scans` counts depends on the vendor:
+
+| Vendor | What `max_scans` counts |
+|--------|-------------------------|
+| **Ouster** | 360° scan rotations |
+| **Velodyne** | 360° scan rotations |
+| **Hesai** | Valid UDP packets (`valid_packet_count >= max_scans`) |
+| **Livox** | `100,000`-point units (`max_points = max_scans * 100,000`) |
+
+```bash
+# Process a small slice (fast preview)
+lidar-converter convert data.pcap -o output.las --max-scans 10
+
+# Process full file (omit --max-scans)
+lidar-converter convert data.pcap -o output.las
+```
 
 ## Development
 
@@ -355,7 +379,7 @@ The system uses multiple detection methods with weighted confidence scoring:
 - **Packet Size** (weight: 2.0): UDP payload size patterns — Velodyne: exactly 1206 bytes, Hesai: 1000–1300 bytes range. Note: Velodyne's 1206 bytes falls within Hesai's range, so this signal alone is insufficient for this vendor pair
 - **File Extension** (weight: 0.5): File extension hints (.lvx2 for Livox, .pcap for others)
 
-Minimum confidence threshold: 14% for positive detection.
+Minimum confidence threshold: raw score `>= 2.0` (`min(raw_score / 14.5, 1.0) >= 13.79%`, reported as ~14%). On the 13-file `v-paper-freeze` evaluation, all-6-signal detection achieved **13/13 (100.0%)** accuracy; in ablation (`evaluation/results/detection_ablation.md`), removing `magic_bytes` dropped accuracy to **10/13** (3 `.lvx2` files undetected), `magic_bytes_only` scored **3/13**, and `extension_only` scored **0/13** (max raw score `0.5 < 2.0`).
 
 ## Roadmap
 
