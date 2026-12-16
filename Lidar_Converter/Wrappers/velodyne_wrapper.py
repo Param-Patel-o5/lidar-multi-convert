@@ -207,7 +207,7 @@ class VelodyneWrapper(BaseVendorWrapper):
             "error": None
         }
         
-        # Method 1: Check for velodyne-decoder Python SDK (preferred)
+        # Method 1: Check for velodyne-decoder Python SDK (required)
         if VELODYNE_SDK_AVAILABLE and velodyne_decoder is not None:
             try:
                 version = getattr(velodyne_decoder, '__version__', 'unknown')
@@ -221,27 +221,11 @@ class VelodyneWrapper(BaseVendorWrapper):
             except Exception as e:
                 self.logger.debug(f"Failed to get velodyne-decoder version: {e}")
 
-        # Method 2: Check dpkt for generic PCAP parsing (fallback)
-        if DPKT_AVAILABLE:
-            try:
-                import importlib.metadata
-                dpkt_version = importlib.metadata.version('dpkt')
-            except (ImportError, importlib.metadata.PackageNotFoundError):
-                dpkt_version = "installed"
-
-            result.update({
-                "available": True,
-                "version": f"dpkt-{dpkt_version}",
-                "method": "dpkt_fallback",
-                "message": f"Using dpkt {dpkt_version} for generic PCAP parsing"
-            })
-            return result
-
-        # No processing capability found
+        # velodyne-decoder is required (no dpkt fallback)
         result.update({
             "available": False,
-            "error": "No Velodyne processing capability found. Install with: pip install velodyne-decoder",
-            "message": "Velodyne processing is not available"
+            "error": "velodyne-decoder is not installed. Install with: pip install velodyne-decoder",
+            "message": "Velodyne processing requires velodyne-decoder (pip install velodyne-decoder)"
         })
         return result
     
@@ -288,11 +272,11 @@ class VelodyneWrapper(BaseVendorWrapper):
         }
         
         # Validate SDK availability
-        if not self.sdk_available:
-            result["error"] = "Velodyne processing capability is not available"
-            result["message"] = "Cannot convert: dpkt library required for Velodyne PCAP parsing"
-            self.logger.error(result["error"])
-            return result
+        if not self.sdk_available or not VELODYNE_SDK_AVAILABLE or velodyne_decoder is None:
+            raise RuntimeError(
+                "velodyne-decoder is required for Velodyne PCAP decoding. "
+                "Install with: pip install velodyne-decoder"
+            )
         
         # Validate input file
         input_validation = self._validate_file_path(input_path, must_exist=True)
@@ -338,23 +322,19 @@ class VelodyneWrapper(BaseVendorWrapper):
                     self.logger.warning("Could not auto-detect sensor model, using VLP-16 as default")
                     sensor_model = "VLP-16"
             
-            # Extract points — prefer SDK, fall back to dpkt
-            if VELODYNE_SDK_AVAILABLE:
-                points = self._convert_with_sdk(
-                    input_path,
-                    sensor_model,
-                    preserve_intensity,
-                    max_scans,
-                    **kwargs
+            # Extract points using required velodyne-decoder SDK
+            if not VELODYNE_SDK_AVAILABLE or velodyne_decoder is None:
+                raise RuntimeError(
+                    "velodyne-decoder is required for Velodyne PCAP decoding. "
+                    "Install with: pip install velodyne-decoder"
                 )
-            else:
-                points = self._convert_with_dpkt_parsing(
-                    input_path,
-                    sensor_model,
-                    preserve_intensity,
-                    max_scans,
-                    **kwargs
-                )
+            points = self._convert_with_sdk(
+                input_path,
+                sensor_model,
+                preserve_intensity,
+                max_scans,
+                **kwargs
+            )
             
             if points is None:
                 result["error"] = "Failed to extract points from PCAP"
@@ -497,236 +477,6 @@ class VelodyneWrapper(BaseVendorWrapper):
         self.logger.info(f"Extracted {len(result):,} points from {scan_count} scans")
         return result
     
-    def _convert_with_dpkt_parsing(
-        self,
-        input_path: str,
-        sensor_model: str,
-        preserve_intensity: bool,
-        max_scans: Optional[int],
-        **kwargs
-    ) -> Optional[np.ndarray]:
-        """
-        Extract point cloud data from PCAP using dpkt parsing.
-        
-        Args:
-            input_path: Path to input PCAP file
-            sensor_model: Velodyne sensor model
-            preserve_intensity: Whether to include intensity values
-            max_scans: Optional limit on number of scans to process
-            **kwargs: Additional parameters
-            
-        Returns:
-            numpy array with shape (N, 4) containing [x, y, z, intensity] or None if failed
-        """
-        if not DPKT_AVAILABLE:
-            self.logger.error("dpkt not available - install with: pip install dpkt")
-            return None
-        
-        try:
-            # Get sensor-specific parameters
-            channel_count = self.SENSOR_CHANNELS.get(sensor_model, 16)
-            
-            # Open PCAP file
-            self.logger.debug(f"Opening PCAP: {input_path}")
-            with open(input_path, 'rb') as f:
-                pcap = dpkt.pcap.Reader(f)
-                
-                # Collect point cloud data
-                all_points_list = []
-                packet_count = 0
-                valid_packet_count = 0
-                
-                self.logger.info(f"Processing packets (max_scans: {max_scans or 'unlimited'})...")
-                
-                for ts, buf in pcap:
-                    packet_count += 1
-                    
-                    if packet_count % 1000 == 0:
-                        self.logger.debug(f"Processing packet {packet_count}...")
-                    
-                    try:
-                        # Parse Ethernet frame
-                        eth = dpkt.ethernet.Ethernet(buf)
-                        if eth.type != dpkt.ethernet.ETH_TYPE_IP:
-                            continue
-                        
-                        # Parse IP packet
-                        ip = eth.data
-                        if ip.p != dpkt.ip.IP_PROTO_UDP:
-                            continue
-                        
-                        # Parse UDP packet
-                        udp = ip.data
-                        if udp.dport not in [2368, 2369]:  # Velodyne data ports
-                            continue
-                        
-                        # Parse Velodyne packet
-                        points = self._parse_velodyne_packet(
-                            udp.data, 
-                            sensor_model, 
-                            channel_count,
-                            preserve_intensity
-                        )
-                        
-                        if points is not None and len(points) > 0:
-                            all_points_list.append(points)
-                            valid_packet_count += 1
-                        
-                        # Check scan limit (approximate - each packet is part of a scan)
-                        if max_scans and valid_packet_count >= max_scans:
-                            self.logger.info(f"Reached max_scans limit: {valid_packet_count}")
-                            break
-                            
-                    except (dpkt.dpkt.NeedData, dpkt.dpkt.UnpackError, AttributeError) as e:
-                        # Skip malformed packets
-                        continue
-                    except Exception as e:
-                        self.logger.warning(f"Error processing packet {packet_count}: {e}")
-                        continue
-                
-                if not all_points_list:
-                    self.logger.error("No valid Velodyne packets found in PCAP file")
-                    return None
-                
-                # Combine all points
-                self.logger.debug("Combining all point clouds...")
-                all_points = np.vstack(all_points_list)
-                point_count = len(all_points)
-                
-                self.logger.info(f"Extracted {point_count:,} points from {valid_packet_count} packets")
-                return all_points
-        
-        except Exception as e:
-            self.logger.exception(f"Error in dpkt parsing: {e}")
-            return None
-    
-    def _parse_velodyne_packet(
-        self, 
-        payload: bytes, 
-        sensor_model: str, 
-        channel_count: int,
-        preserve_intensity: bool
-    ) -> Optional[np.ndarray]:
-        """
-        Parse a single Velodyne UDP packet and extract point data.
-        
-        Args:
-            payload: UDP payload bytes
-            sensor_model: Sensor model identifier
-            channel_count: Number of channels for this sensor
-            preserve_intensity: Whether to include intensity data
-            
-        Returns:
-            numpy array of points [x, y, z, intensity] or None if invalid
-        """
-        if len(payload) != self.VELODYNE_PACKET_SIZE:
-            return None
-        
-        # Check magic bytes
-        if payload[:2] != self.VELODYNE_MAGIC_BYTES:
-            return None
-        
-        points = []
-        
-        try:
-            # Parse data blocks (12 blocks per packet)
-            for block_idx in range(self.DATA_BLOCKS_PER_PACKET):
-                block_offset = 2 + block_idx * 100  # Skip magic bytes, each block is 100 bytes
-                
-                if block_offset + 100 > len(payload):
-                    break
-                
-                # Parse azimuth (2 bytes, little endian)
-                azimuth_raw = struct.unpack('<H', payload[block_offset:block_offset+2])[0]
-                azimuth = azimuth_raw / 100.0  # Convert to degrees
-                
-                # Parse channel data (32 channels max, 3 bytes each)
-                for channel_idx in range(min(channel_count, self.CHANNELS_PER_BLOCK)):
-                    channel_offset = block_offset + 2 + channel_idx * 3
-                    
-                    if channel_offset + 3 > len(payload):
-                        break
-                    
-                    # Parse distance (2 bytes) and intensity (1 byte)
-                    distance_raw = struct.unpack('<H', payload[channel_offset:channel_offset+2])[0]
-                    intensity = payload[channel_offset+2]
-                    
-                    # Convert distance (2mm resolution)
-                    distance = distance_raw * 0.002  # Convert to meters
-                    
-                    # Drop only true no-return points (raw distance == 0)
-                    if distance_raw == 0:
-                        continue
-                    
-                    # Calculate elevation angle (simplified - would need calibration data for accuracy)
-                    # This is a rough approximation
-                    elevation = self._get_elevation_angle(channel_idx, sensor_model)
-                    
-                    # Convert to Cartesian coordinates
-                    x, y, z = self._polar_to_cartesian(distance, azimuth, elevation)
-                    
-                    # Add point [x, y, z, intensity]
-                    if preserve_intensity:
-                        points.append([x, y, z, intensity])
-                    else:
-                        points.append([x, y, z, 0])
-        
-        except Exception as e:
-            self.logger.debug(f"Error parsing Velodyne packet: {e}")
-            return None
-        
-        if not points:
-            return None
-        
-        return np.array(points, dtype=np.float32)
-    
-    def _get_elevation_angle(self, channel_idx: int, sensor_model: str) -> float:
-        """
-        Get elevation angle for a channel (simplified approximation).
-        
-        In a real implementation, this would use calibration data.
-        """
-        # Simplified elevation angles (degrees)
-        if sensor_model == "VLP-16":
-            # VLP-16 has channels from +15° to -15°
-            return 15.0 - (channel_idx * 30.0 / 15.0)
-        elif sensor_model in ["VLP-32C", "HDL-32E"]:
-            # 32-channel sensors typically span +10° to -30°
-            return 10.0 - (channel_idx * 40.0 / 31.0)
-        elif sensor_model == "HDL-64E":
-            # 64-channel sensor spans +2° to -24.8°
-            return 2.0 - (channel_idx * 26.8 / 63.0)
-        elif sensor_model == "VLS-128":
-            # 128-channel sensor spans +15° to -25°
-            return 15.0 - (channel_idx * 40.0 / 127.0)
-        else:
-            # Default fallback
-            return 0.0
-    
-    def _polar_to_cartesian(self, distance: float, azimuth: float, elevation: float) -> Tuple[float, float, float]:
-        """
-        Convert polar coordinates to Cartesian coordinates.
-        
-        Args:
-            distance: Distance in meters
-            azimuth: Azimuth angle in degrees
-            elevation: Elevation angle in degrees
-            
-        Returns:
-            Tuple of (x, y, z) coordinates
-        """
-        # Convert angles to radians
-        azimuth_rad = np.radians(azimuth)
-        elevation_rad = np.radians(elevation)
-        
-        # Calculate Cartesian coordinates
-        # Velodyne coordinate system: X forward, Y left, Z up
-        x = distance * np.cos(elevation_rad) * np.cos(azimuth_rad)
-        y = distance * np.cos(elevation_rad) * np.sin(azimuth_rad)
-        z = distance * np.sin(elevation_rad)
-        
-        return float(x), float(y), float(z)
-    
     def _create_las_file(
         self, 
         points: np.ndarray, 
@@ -802,11 +552,11 @@ class VelodyneWrapper(BaseVendorWrapper):
         }
         
         # Validate SDK availability
-        if not self.sdk_available:
-            result["error"] = "Velodyne processing capability is not available"
-            result["message"] = "Cannot convert: dpkt library required for Velodyne PCAP parsing"
-            self.logger.error(result["error"])
-            return result
+        if not self.sdk_available or not VELODYNE_SDK_AVAILABLE or velodyne_decoder is None:
+            raise RuntimeError(
+                "velodyne-decoder is required for Velodyne PCAP decoding. "
+                "Install with: pip install velodyne-decoder"
+            )
         
         # Validate input file
         input_validation = self._validate_file_path(input_path, must_exist=True)
@@ -848,13 +598,17 @@ class VelodyneWrapper(BaseVendorWrapper):
                     sensor_model = "VLP-16"
             
             self.logger.info(f"Starting Velodyne conversion: {input_path} -> {output_path} ({output_format})")
-            
+
+            if not VELODYNE_SDK_AVAILABLE or velodyne_decoder is None:
+                raise RuntimeError(
+                    "velodyne-decoder is required for Velodyne PCAP decoding. "
+                    "Install with: pip install velodyne-decoder"
+                )
+
             # Route to appropriate format handler
             if output_format == "las":
                 # Extract points
-                points = self._convert_with_sdk(input_path, sensor_model, preserve_intensity, max_scans, **kwargs) \
-                    if VELODYNE_SDK_AVAILABLE else \
-                    self._convert_with_dpkt_parsing(input_path, sensor_model, preserve_intensity, max_scans, **kwargs)
+                points = self._convert_with_sdk(input_path, sensor_model, preserve_intensity, max_scans, **kwargs)
                 
                 if points is None:
                     result["error"] = "Failed to extract points from PCAP"
@@ -878,9 +632,7 @@ class VelodyneWrapper(BaseVendorWrapper):
                 
             elif output_format == "laz":
                 # Extract points
-                points = self._convert_with_sdk(input_path, sensor_model, preserve_intensity, max_scans, **kwargs) \
-                    if VELODYNE_SDK_AVAILABLE else \
-                    self._convert_with_dpkt_parsing(input_path, sensor_model, preserve_intensity, max_scans, **kwargs)
+                points = self._convert_with_sdk(input_path, sensor_model, preserve_intensity, max_scans, **kwargs)
                 
                 if points is None:
                     result["error"] = "Failed to extract points from PCAP"
@@ -917,9 +669,7 @@ class VelodyneWrapper(BaseVendorWrapper):
                     
             elif output_format == "pcd":
                 # Extract points
-                points = self._convert_with_sdk(input_path, sensor_model, preserve_intensity, max_scans, **kwargs) \
-                    if VELODYNE_SDK_AVAILABLE else \
-                    self._convert_with_dpkt_parsing(input_path, sensor_model, preserve_intensity, max_scans, **kwargs)
+                points = self._convert_with_sdk(input_path, sensor_model, preserve_intensity, max_scans, **kwargs)
                 
                 if points is None:
                     result["error"] = "Failed to extract points from PCAP"
@@ -942,9 +692,7 @@ class VelodyneWrapper(BaseVendorWrapper):
                     
             elif output_format == "bin":
                 # Extract points
-                points = self._convert_with_sdk(input_path, sensor_model, preserve_intensity, max_scans, **kwargs) \
-                    if VELODYNE_SDK_AVAILABLE else \
-                    self._convert_with_dpkt_parsing(input_path, sensor_model, preserve_intensity, max_scans, **kwargs)
+                points = self._convert_with_sdk(input_path, sensor_model, preserve_intensity, max_scans, **kwargs)
                 
                 if points is None:
                     result["error"] = "Failed to extract points from PCAP"
@@ -967,9 +715,7 @@ class VelodyneWrapper(BaseVendorWrapper):
                     
             elif output_format == "csv":
                 # Extract points
-                points = self._convert_with_sdk(input_path, sensor_model, preserve_intensity, max_scans, **kwargs) \
-                    if VELODYNE_SDK_AVAILABLE else \
-                    self._convert_with_dpkt_parsing(input_path, sensor_model, preserve_intensity, max_scans, **kwargs)
+                points = self._convert_with_sdk(input_path, sensor_model, preserve_intensity, max_scans, **kwargs)
                 
                 if points is None:
                     result["error"] = "Failed to extract points from PCAP"
@@ -1037,7 +783,7 @@ class VelodyneWrapper(BaseVendorWrapper):
             "requires_calibration": False,  # Velodyne doesn't typically need external calibration files
             "status": "available" if self.sdk_available else "not_installed",
             "sdk_available": self.sdk_available,
-            "installation_method": "dpkt_fallback" if DPKT_AVAILABLE else "unavailable"
+            "installation_method": "velodyne_decoder" if self.sdk_available else "unavailable"
         }
     
     def validate_conversion(
