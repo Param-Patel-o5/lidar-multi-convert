@@ -621,6 +621,8 @@ class LivoxWrapper(BaseVendorWrapper):
                     except (dpkt.dpkt.NeedData, dpkt.dpkt.UnpackError, AttributeError) as e:
                         # Skip malformed packets
                         continue
+                    except ValueError:
+                        raise
                     except Exception as e:
                         self.logger.warning(f"Error processing packet {packet_count}: {e}")
                         continue
@@ -636,77 +638,89 @@ class LivoxWrapper(BaseVendorWrapper):
                 self.logger.info(f"Extracted {len(all_points):,} points from {valid_packet_count} packets")
                 return all_points
         
+        except ValueError:
+            raise
         except Exception as e:
             self.logger.exception(f"Error extracting points from PCAP: {e}")
             return None
     
     def _parse_livox_packet(self, payload: bytes, preserve_intensity: bool) -> Optional[np.ndarray]:
         """
-        Parse a single Livox UDP packet and extract point data.
-        
-        Livox packet structure (varies by model, this is a simplified version):
-        - Header: version, slot_id, lidar_id, etc.
-        - Point data: multiple points with x, y, z, reflectivity, tag
-        
-        Args:
-            payload: UDP payload bytes
-            preserve_intensity: Whether to include intensity data
-            
-        Returns:
-            numpy array of points [x, y, z, intensity] or None if invalid
-        """
-        if len(payload) < 100:  # Minimum packet size check
-            return None
-        
-        points = []
-        
-        try:
-            # Livox packet header (first ~24 bytes, varies by version)
-            # Skip header and parse point data
-            # This is a simplified parser - actual Livox format is more complex
-            
-            # Try to parse as point cloud data
-            # Livox point format: x, y, z (int32, mm), reflectivity (uint8), tag (uint8)
-            # Total: 14 bytes per point
-            # Livox HAP/Mid-360 PCAP header is 32 bytes (not 24)
+        Parse a single Livox-SDK2 UDP packet (LivoxLidarEthernetPacket).
 
-            offset = 32  # Correct header size for Livox HAP/Mid-360 PCAP packets
-            point_size = 14
-            
-            while offset + point_size <= len(payload):
-                try:
-                    # Parse point data (Livox uses millimeters for coordinates)
-                    x_mm = struct.unpack('<i', payload[offset:offset+4])[0]
-                    y_mm = struct.unpack('<i', payload[offset+4:offset+8])[0]
-                    z_mm = struct.unpack('<i', payload[offset+8:offset+12])[0]
-                    reflectivity = payload[offset+12]
-                    tag = payload[offset+13]
-                    
-                    # Convert from millimeters to meters
-                    x = x_mm / 1000.0
-                    y = y_mm / 1000.0
-                    z = z_mm / 1000.0
-                    
-                    # Filter valid points (reasonable range)
-                    if abs(x) < 500 and abs(y) < 500 and abs(z) < 500:
-                        if preserve_intensity:
-                            points.append([x, y, z, reflectivity])
-                        else:
-                            points.append([x, y, z, 0])
-                    
-                    offset += point_size
-                    
-                except struct.error:
-                    break
-        
-        except Exception as e:
-            self.logger.debug(f"Error parsing Livox packet: {e}")
+        Header layout (36 bytes, little-endian):
+        - version (uint8, 1 B) @ 0
+        - length (uint16, 2 B) @ 1..2
+        - time_interval (uint16, 2 B) @ 3..4
+        - dot_num (uint16, 2 B) @ 5..6
+        - udp_cnt (uint16, 2 B) @ 7..8
+        - frame_cnt (uint8, 1 B) @ 9
+        - data_type (uint8, 1 B) @ 10
+        - time_type (uint8, 1 B) @ 11
+        - rsvd (12 B) @ 12..23
+        - crc32 (uint32, 4 B) + timestamp (8 B) @ 24..35
+        """
+        header_size = 36
+        if len(payload) < header_size:
+            raise ValueError(f"Truncated Livox UDP packet header: {len(payload)} bytes")
+
+        length = struct.unpack('<H', payload[1:3])[0]
+        dot_num = struct.unpack('<H', payload[5:7])[0]
+        data_type = payload[10]
+
+        if length > len(payload):
+            raise ValueError(f"Livox packet length {length} exceeds UDP payload {len(payload)}")
+
+        if data_type == 0x00:
+            # kLivoxLidarImuData: skip IMU packets
             return None
-        
-        if not points:
-            return None
-        
-        return np.array(points, dtype=np.float32)
+
+        data_bytes = payload[header_size:length]
+        if data_type == 0x01:
+            pt_size = 14
+            expected = dot_num * pt_size
+            if len(data_bytes) < expected:
+                raise ValueError(f"Truncated Livox CartesianHigh payload: {len(data_bytes)} < {expected}")
+            dt = np.dtype([('x', '<i4'), ('y', '<i4'), ('z', '<i4'), ('r', 'u1'), ('tag', 'u1')])
+            arr = np.frombuffer(data_bytes[:expected], dtype=dt)
+            pts = np.empty((dot_num, 4), dtype=np.float32)
+            pts[:, 0] = arr['x'] / 1000.0
+            pts[:, 1] = arr['y'] / 1000.0
+            pts[:, 2] = arr['z'] / 1000.0
+            pts[:, 3] = arr['r'] if preserve_intensity else 0.0
+            return pts
+        elif data_type == 0x02:
+            pt_size = 8
+            expected = dot_num * pt_size
+            if len(data_bytes) < expected:
+                raise ValueError(f"Truncated Livox CartesianLow payload: {len(data_bytes)} < {expected}")
+            dt = np.dtype([('x', '<i2'), ('y', '<i2'), ('z', '<i2'), ('r', 'u1'), ('tag', 'u1')])
+            arr = np.frombuffer(data_bytes[:expected], dtype=dt)
+            pts = np.empty((dot_num, 4), dtype=np.float32)
+            pts[:, 0] = arr['x'] / 100.0
+            pts[:, 1] = arr['y'] / 100.0
+            pts[:, 2] = arr['z'] / 100.0
+            pts[:, 3] = arr['r'] if preserve_intensity else 0.0
+            return pts
+        elif data_type == 0x03:
+            pt_size = 10
+            expected = dot_num * pt_size
+            if len(data_bytes) < expected:
+                raise ValueError(f"Truncated Livox Spherical payload: {len(data_bytes)} < {expected}")
+            dt = np.dtype([('depth', '<u4'), ('theta', '<u2'), ('phi', '<u2'), ('r', 'u1'), ('tag', 'u1')])
+            arr = np.frombuffer(data_bytes[:expected], dtype=dt)
+            r_m = arr['depth'].astype(np.float64) / 1000.0
+            theta = np.radians(arr['theta'].astype(np.float64) / 100.0)
+            phi = np.radians(arr['phi'].astype(np.float64) / 100.0)
+            sin_t = np.sin(theta)
+            pts = np.empty((dot_num, 4), dtype=np.float32)
+            pts[:, 0] = (r_m * sin_t * np.cos(phi)).astype(np.float32)
+            pts[:, 1] = (r_m * sin_t * np.sin(phi)).astype(np.float32)
+            pts[:, 2] = (r_m * np.cos(theta)).astype(np.float32)
+            pts[:, 3] = arr['r'] if preserve_intensity else 0.0
+            return pts
+        else:
+            raise ValueError(f"Unsupported Livox PCAP data_type: 0x{data_type:02x}")
     
     def _extract_points(
         self,
