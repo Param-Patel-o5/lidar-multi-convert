@@ -331,6 +331,18 @@ lidar-converter convert data.pcap -o output.las --max-scans 10
 lidar-converter convert data.pcap -o output.las
 ```
 
+## Running the tests
+
+Install the optional development dependencies and run `pytest`:
+
+```bash
+pip install -e ".[dev]"
+pytest tests -v
+pytest tests --cov=Lidar_Converter --cov-report=term-missing
+```
+
+All synthetic regression tests run without `Sample_Data`; tests under `tests/test_sample_data.py` automatically skip when `Lidar_Converter/Sample_Data/` is absent. The two Hesai coordinate tests in `tests/test_parsers.py` are marked `xfail` due to an X/Y convention mismatch in `hesai_wrapper._polar_to_cartesian`.
+
 ## Development
 
 See **`TESTING_GUIDE.md`** for manual `detect` / `convert` command examples (all output formats), SDK notes, and Windows console tips.
