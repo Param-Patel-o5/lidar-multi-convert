@@ -17,7 +17,7 @@ A vendor-agnostic LiDAR data conversion system that automatically identifies the
 - ✅ **Ouster**: OS-0, OS-1, OS-2, OS-Dome series (16/32/64/128 channels) via `ouster-sdk`
 - ✅ **Velodyne**: VLP-16, VLP-32C, HDL-32E, HDL-64E, VLS-128 via `velodyne-decoder`
 - ✅ **Hesai**: Pandar128E3X (protocol `v1.4`, calibrated angle tables) and XT32M1X / PandarXT-32 (protocol `v6.1`, 32 channels, nominal `+15°..-16°` elevation + firing-time correction); other Hesai protocol versions raise `ValueError`
-- ✅ **Livox**: HAP (PCAP `LivoxLidarEthernetPacket`) and LVX2 (data types `0x01` CartesianHigh, `0x02` CartesianLow, `0x03` Spherical; `0x00` IMU skipped; `DeviceInfo` extrinsics applied when `extrinsic_enable == 1`). LVX1 and CSV paths are also present (`LVX1` is untested).
+- ✅ **Livox**: HAP (PCAP `LivoxLidarEthernetPacket`) and LVX2 (data types `0x01` CartesianHigh, `0x02` CartesianLow, `0x03` Spherical; `0x00` IMU skipped; `DeviceInfo` extrinsics applied when `extrinsic_enable == 1`). CSV path is also present; LVX1 is not supported (raises `ValueError`).
 - 🚧 **RoboSense**: RS-LiDAR-M1, RS-Ruby, RS-Helios (planned)
 
 ## Supported Formats
@@ -28,7 +28,7 @@ A vendor-agnostic LiDAR data conversion system that automatically identifies the
 |--------|--------|----------|-------|-------|-------|
 | PCAP   | ✅     | ✅       | ✅    | ✅    | Requires metadata JSON for Ouster |
 | CSV    | ❌     | ❌       | ✅    | ❌    | Livox Viewer export format |
-| LVX    | ❌     | ❌       | ✅    | ❌    | Livox proprietary format |
+| LVX    | ❌     | ❌       | ❌    | ❌    | Livox v1 not supported (raises `ValueError`) |
 | LVX2   | ❌     | ❌       | ✅    | ❌    | Livox proprietary format v2 |
 
 ### Output Formats
@@ -99,7 +99,7 @@ A vendor-agnostic LiDAR data conversion system that automatically identifies the
 | Ouster | `ouster-sdk>=0.15.1` (PyPI, required) | Required C++ SDK bindings (no fallback; raises `RuntimeError` if missing). Requires companion `.json` metadata. |
 | Velodyne | `velodyne-decoder>=3.1.0` (PyPI, required) | Required C++ SDK bindings (no fallback; raises `RuntimeError` if missing). Model auto-detected from filename (`VLP-16` default). |
 | Hesai | Project-native Python parser (`dpkt` + `struct`) | Supports protocol `v1.4` (Pandar128E3X, calibrated CSV angle tables) and `v6.1` (XT32M1X, nominal elevation + firing-time correction); other versions raise `ValueError`. |
-| Livox | Project-native Python/NumPy parser (`dpkt` + `np.frombuffer`) | Decodes PCAP (`LivoxLidarEthernetPacket`) and LVX2 (frame/package walker + `DeviceInfo` extrinsics). LVX1 is untested. |
+| Livox | Project-native Python/NumPy parser (`dpkt` + `np.frombuffer`) | Decodes PCAP (`LivoxLidarEthernetPacket`) and LVX2 (frame/package walker + `DeviceInfo` extrinsics). LVX1 is not supported (raises `ValueError`). |
 
 
 ### Install from PyPI (Recommended)
@@ -145,7 +145,7 @@ lidar-converter health
 |--------|-------------------|--------|
 | Ouster | **ouster-sdk** (PyPI, required) | Requires companion `.json` metadata file next to the PCAP (or `-c`). Raises `RuntimeError` if `ouster-sdk` is missing. |
 | Velodyne | **velodyne-decoder** (PyPI, required) | Model auto-detected from filename (defaults to `VLP-16`). Raises `RuntimeError` if `velodyne-decoder` is missing. |
-| Livox | **dpkt** + **NumPy** (PCAP) / frame walker + **NumPy** (LVX2) | Project-native parsers. Applies `DeviceInfo` extrinsics (`roll, pitch, yaw` in degrees via `Rz(yaw) @ Ry(pitch) @ Rx(roll)`, `x, y, z` in cm `/ 100.0` → metres) when `extrinsic_enable == 1`. LVX1 is untested. |
+| Livox | **dpkt** + **NumPy** (PCAP) / frame walker + **NumPy** (LVX2) | Project-native parsers. Applies `DeviceInfo` extrinsics (`roll, pitch, yaw` in degrees via `Rz(yaw) @ Ry(pitch) @ Rx(roll)`, `x, y, z` in cm `/ 100.0` → metres) when `extrinsic_enable == 1`. LVX1 is not supported (raises `ValueError`). |
 | Hesai | **dpkt** + `struct` | Project-native parser. Dispatches on protocol version: `v1.4` (Pandar128E3X, calibrated CSV angle tables) and `v6.1` (XT32M1X, nominal `+15°..-16°` elevation + firing-time correction); other versions raise `ValueError`. |
 
 ### Coordinate Reference, Point Filtering, and Limitations
@@ -154,7 +154,7 @@ lidar-converter health
 - **No-Return Filtering**: Only true no-return points (`raw distance == 0`, or local `(x, y, z) == (0, 0, 0)` before extrinsics) are dropped.
 - **Limitations**:
   - **No reference-decoder validation**: Point-by-point comparison against compiled Hesai C++ SDK / PandarView or headless Livox SDK2 / Livox Viewer CLI has not been performed.
-  - **LVX1 untested**: No LVX v1 sample capture is available in `Sample_Data`.
+  - **LVX1 unsupported**: Only LVX2 is supported; LVX1 files raise `ValueError("LVX1 is not supported in this version")`.
   - **Hesai protocol scope**: Only protocol `v1.4` (Pandar128E3X) and `v6.1` (XT32M1X) are implemented; other Hesai protocol versions raise `ValueError`.
 
 GitHub source repo: **[github.com/Param-Patel-o5/lidar-multi-convert](https://github.com/Param-Patel-o5/lidar-multi-convert)** (PyPI package name remains `lidar-converter`).
@@ -341,7 +341,6 @@ Quick checks:
 lidar-converter --output-format json health
 lidar-converter --output-format json detect sample.pcap
 lidar-converter convert sample.pcap -o out.las --max-scans 100
-lidar-converter test sample.pcap
 ```
 
 ## Contributing

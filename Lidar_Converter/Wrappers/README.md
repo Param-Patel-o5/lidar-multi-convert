@@ -131,7 +131,7 @@ All wrappers output **unreferenced sensor-frame coordinates in metres** (no CRS/
 - **`max_scans`**: Counts valid UDP packets (`valid_packet_count >= max_scans`)
 
 ### LivoxWrapper
-- **Parser**: Project-native `dpkt` + `np.frombuffer` (PCAP `LivoxLidarEthernetPacket`) and frame/package walker + `np.frombuffer` (LVX2). LVX1 and CSV paths are also present (`LVX1` is untested).
+- **Parser**: Project-native `dpkt` + `np.frombuffer` (PCAP `LivoxLidarEthernetPacket`) and frame/package walker + `np.frombuffer` (LVX2). CSV path is also present; LVX1 is not supported (raises `ValueError`).
 - **Extrinsics**: LVX2 applies `DeviceInfo` extrinsics when `extrinsic_enable == 1` (`roll, pitch, yaw` in degrees via `Rz(yaw) @ Ry(pitch) @ Rx(roll)`, `x, y, z` in cm `/ 100.0` → metres)
 - **`max_scans`**: Counts `100,000`-point units (`max_points = max_scans * 100,000`)
 
