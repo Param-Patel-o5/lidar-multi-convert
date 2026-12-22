@@ -20,17 +20,14 @@ Usage:
 """
 
 import os
-import sys
-import subprocess
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Any
+from typing import Dict, Optional, Any
 import logging
 
-# Ouster SDK imports (with graceful fallback)
+# Ouster SDK imports
 OUSTER_SDK_AVAILABLE = False
 ouster = None
-client = None
 pcap = None
 convert = None
 
@@ -39,8 +36,7 @@ try:
     from ouster.sdk import open_source
     from ouster.sdk.core import SensorInfo, XYZLut, ChanField
     OUSTER_SDK_AVAILABLE = True
-except ImportError as e:
-    # SDK not available - wrapper will use CLI fallback or fail gracefully
+except ImportError:
     OUSTER_SDK_AVAILABLE = False
     ouster = None
     open_source = None
@@ -73,7 +69,7 @@ class OusterWrapper(BaseVendorWrapper):
     - OS Dome (32/64/128 channels)
     
     The wrapper uses the Ouster Python SDK (ouster-sdk) for conversion.
-    If the SDK is not available, it attempts to use ouster-cli as fallback.
+    Raises RuntimeError if ouster-sdk is not installed.
     
     Example:
         wrapper = OusterWrapper()
@@ -145,8 +141,7 @@ class OusterWrapper(BaseVendorWrapper):
         
         Checks for:
         1. Python package 'ouster-sdk'
-        2. CLI tool 'ouster-cli' (if Python SDK not available)
-        3. SDK version information
+        2. SDK version information
         
         Returns:
             dict: Validation result with availability and version info
@@ -175,7 +170,7 @@ class OusterWrapper(BaseVendorWrapper):
                             import importlib.metadata
                             version = importlib.metadata.version('ouster-sdk')
                         except (ImportError, importlib.metadata.PackageNotFoundError):
-                            # Fallback to pkg_resources (deprecated but works)
+                            # Use pkg_resources if importlib.metadata is unavailable
                             try:
                                 import pkg_resources
                                 version = pkg_resources.get_distribution('ouster-sdk').version
@@ -194,7 +189,7 @@ class OusterWrapper(BaseVendorWrapper):
             except Exception as e:
                 self.logger.debug(f"Failed to get Python SDK version: {e}")
         
-        # Custom SDK path check (no CLI fallback)
+        # Custom SDK path check
         if self.sdk_path:
             sdk_dir = Path(self.sdk_path)
             if sdk_dir.exists() and sdk_dir.is_dir():

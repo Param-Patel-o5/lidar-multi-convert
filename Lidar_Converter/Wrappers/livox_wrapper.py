@@ -29,24 +29,11 @@ Usage:
 """
 
 import os
-import sys
-import subprocess
 import time
 import struct
 from pathlib import Path
-from typing import Dict, List, Optional, Any
+from typing import Dict, Optional, Any
 import logging
-
-# Livox SDK imports
-LIVOX_SDK_AVAILABLE = False
-openpylivox = None
-
-try:
-    from openpylivox import openpylivox
-    LIVOX_SDK_AVAILABLE = True
-except ImportError:
-    LIVOX_SDK_AVAILABLE = False
-    openpylivox = None
 
 # PCAP parsing dependency
 try:
@@ -162,8 +149,8 @@ class LivoxWrapper(BaseVendorWrapper):
 
         No installable Python SDK exists for Livox file conversion.
         Priority order:
-        1. dpkt  — primary method for PCAP/LVX/LVX2 parsing
-        2. pandas — fallback for CSV-only input
+        1. dpkt   — primary method for PCAP/LVX2 parsing
+        2. pandas — CSV-only input
 
         Returns:
             dict: Validation result with availability and version info
@@ -193,7 +180,7 @@ class LivoxWrapper(BaseVendorWrapper):
             })
             return result
 
-        # Method 2: pandas — fallback for CSV input only
+        # Method 2: pandas — CSV input only
         if PANDAS_AVAILABLE:
             try:
                 import importlib.metadata
@@ -573,7 +560,7 @@ class LivoxWrapper(BaseVendorWrapper):
                 self.logger.info(f"Processing PCAP packets (max_points: {max_points or 'unlimited'})...")
                 self.logger.info(f"Using batched processing (batch_size={batch_size}) for memory efficiency")
                 
-                for ts, buf in pcap:
+                for _, buf in pcap:
                     packet_count += 1
                     
                     if packet_count % 10000 == 0:
@@ -618,7 +605,7 @@ class LivoxWrapper(BaseVendorWrapper):
                             self.logger.info(f"Reached max_points limit: {points_collected}")
                             break
                             
-                    except (dpkt.dpkt.NeedData, dpkt.dpkt.UnpackError, AttributeError) as e:
+                    except (dpkt.dpkt.NeedData, dpkt.dpkt.UnpackError, AttributeError):
                         # Skip malformed packets
                         continue
                     except ValueError:

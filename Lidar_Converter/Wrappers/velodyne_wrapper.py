@@ -7,7 +7,7 @@ abstracting Velodyne-specific implementation details. It serves as the Velodyne
 counterpart to the Ouster wrapper, following the same architectural patterns.
 
 The wrapper handles:
-- SDK installation validation (with dpkt fallback)
+- SDK installation validation
 - PCAP to LAS/LAZ/PCD conversion
 - Velodyne packet structure parsing
 - Error handling and logging
@@ -28,16 +28,12 @@ Usage:
 """
 
 import os
-import sys
-import subprocess
 import time
-import struct
 from pathlib import Path
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, Optional, Any
 import logging
-from dataclasses import dataclass
 
-# Velodyne SDK imports (with graceful fallback)
+# Velodyne decoder imports
 VELODYNE_SDK_AVAILABLE = False
 velodyne_decoder = None
 
@@ -47,13 +43,6 @@ try:
 except ImportError:
     VELODYNE_SDK_AVAILABLE = False
     velodyne_decoder = None
-
-# PCAP parsing dependency (required for Velodyne)
-try:
-    import dpkt
-    DPKT_AVAILABLE = True
-except ImportError:
-    DPKT_AVAILABLE = False
 
 # LAS file handling
 try:
@@ -67,20 +56,6 @@ import numpy as np
 from .base_wrapper import BaseVendorWrapper
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass
-class VelodyneDataBlock:
-    """Represents a single Velodyne data block from UDP packet."""
-    azimuth: int  # 0-35999 (0.01° resolution)
-    channels: List['VelodyneChannel']
-
-
-@dataclass
-class VelodyneChannel:
-    """Represents a single channel measurement in a Velodyne data block."""
-    distance: int     # Raw distance measurement (2mm resolution)
-    intensity: int    # Reflectivity value (0-255)
 
 
 class VelodyneWrapper(BaseVendorWrapper):
@@ -121,21 +96,6 @@ class VelodyneWrapper(BaseVendorWrapper):
     # Supported input/output formats
     SUPPORTED_INPUT_FORMATS = [".pcap"]
     SUPPORTED_OUTPUT_FORMATS = [".las", ".laz", ".pcd", ".bin", ".csv"]
-    
-    # Velodyne packet constants
-    VELODYNE_PACKET_SIZE = 1206  # Standard Velodyne UDP payload size
-    VELODYNE_MAGIC_BYTES = b"\xFF\xEE"  # Magic bytes at start of packet
-    DATA_BLOCKS_PER_PACKET = 12  # Number of data blocks per packet
-    CHANNELS_PER_BLOCK = 32      # Maximum channels per block (varies by model)
-    
-    # Sensor-specific channel counts
-    SENSOR_CHANNELS = {
-        "VLP-16": 16,
-        "VLP-32C": 32,
-        "HDL-32E": 32,
-        "HDL-64E": 64,
-        "VLS-128": 128,
-    }
 
     # Map model name strings to velodyne_decoder.Model enum values
     MODEL_MAP = {
@@ -446,7 +406,7 @@ class VelodyneWrapper(BaseVendorWrapper):
         self.logger.info(f"Reading PCAP with velodyne-decoder (model={model_name}, max_scans={max_scans or 'unlimited'})...")
         self.logger.info(f"Using batched processing (batch_size={batch_size}) for improved performance")
         
-        for stamp, scan in velodyne_decoder.read_pcap(input_path, config):
+        for _, scan in velodyne_decoder.read_pcap(input_path, config):
             if scan is None or len(scan) == 0:
                 continue
             # scan is Nx8 float32: x, y, z, intensity, time, column, row, return_type

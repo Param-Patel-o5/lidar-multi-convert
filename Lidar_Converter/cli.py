@@ -17,26 +17,21 @@ import sys
 import os
 import json
 import argparse
+import importlib.util
 from pathlib import Path
-from typing import Dict, List, Optional, Any
+from typing import Dict, Optional, Any
 import logging
-from datetime import datetime
 
 try:
     from rich.console import Console
     from rich.table import Table
-    from rich.progress import Progress, SpinnerColumn, TextColumn
     from rich.panel import Panel
     from rich import box
     RICH_AVAILABLE = True
 except ImportError:
     RICH_AVAILABLE = False
 
-try:
-    from tqdm import tqdm
-    TQDM_AVAILABLE = True
-except ImportError:
-    TQDM_AVAILABLE = False
+TQDM_AVAILABLE = importlib.util.find_spec("tqdm") is not None
 
 from .converter import LiDARConverter
 from .detector import VendorDetector
@@ -170,8 +165,6 @@ def format_result_rich(result: Dict[str, Any], verbose: bool) -> str:
     # Warnings and errors
     warnings = result.get("warnings", [])
     errors = result.get("errors", [])
-    
-    output_parts = []
     
     # Display main table
     console.print(table)
@@ -734,7 +727,7 @@ For more information, see: https://github.com/Param-Patel-o5/lidar-multi-convert
     detect_parser.add_argument("input_file", type=str, help="Input LiDAR file")
     
     # Health command
-    health_parser = subparsers.add_parser("health", help="Check health status of all vendors")
+    subparsers.add_parser("health", help="Check health status of all vendors")
     
     # Test command
     test_parser = subparsers.add_parser("test", help="Test entire pipeline on a file")

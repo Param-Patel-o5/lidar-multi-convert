@@ -8,7 +8,7 @@ allows converter.py to treat all vendors identically.
 
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Dict, List, Optional, Any
+from typing import Dict, Any
 import logging
 import numpy as np
 import subprocess
@@ -278,8 +278,7 @@ DATA ascii
                     "output_file": None
                 }
             
-            # Check file size is reasonable (16 bytes per point)
-            expected_size = len(points) * 16  # 4 floats * 4 bytes each
+            # Check file size is non-empty (KITTI format is 16 bytes per point)
             actual_size = Path(output_path).stat().st_size
             if actual_size == 0:
                 return {

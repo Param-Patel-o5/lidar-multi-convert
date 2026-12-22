@@ -7,7 +7,7 @@ abstracting Hesai-specific implementation details. It follows the same
 architectural patterns as the Ouster and Velodyne wrappers.
 
 The wrapper handles:
-- SDK installation validation (with dpkt fallback)
+- Processing dependency validation (dpkt)
 - PCAP to LAS/LAZ/PCD/BIN/CSV conversion
 - Hesai packet structure parsing (based on official documentation)
 - Error handling and logging
@@ -48,33 +48,15 @@ Usage:
         result = wrapper.convert("input.pcap", "csv", "output.csv")
 
 Note:
-    The wrapper uses dpkt for PCAP parsing as a fallback when the official
-    Hesai SDK is not compiled. For best accuracy, compile the official SDK
-    located in Lidar_Converter/Wrappers/hesai_sdk/
+    The wrapper uses dpkt and struct for Hesai PCAP parsing (project-native
+    parser supporting protocol v1.4 and v6.1).
 """
 
-import os
-import sys
-import subprocess
 import time
 import struct
 from pathlib import Path
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, Optional, Any, Tuple
 import logging
-
-# Hesai SDK imports (with graceful fallback)
-HESAI_SDK_AVAILABLE = False
-hesai_sdk = None
-
-try:
-    # Try to import Hesai SDK if available
-    # Note: The C++ SDK would need Python bindings
-    import hesai_sdk
-    HESAI_SDK_AVAILABLE = True
-except ImportError:
-    # No Hesai SDK available - will use dpkt fallback
-    HESAI_SDK_AVAILABLE = False
-    hesai_sdk = None
 
 # PCAP parsing dependency (required for Hesai)
 try:
@@ -182,45 +164,36 @@ class HesaiWrapper(BaseVendorWrapper):
     # Hesai packet constants
     HESAI_MAGIC_BYTES = b"\xEE\xFF"  # Magic bytes at start of Hesai packets
     HESAI_UDP_PORT = 2368  # Standard Hesai UDP port (shared with Velodyne)
-    HESAI_PACKET_SIZE_RANGE = (1000, 1300)  # Typical Hesai packet size range
-    
     def __init__(self, sdk_path: Optional[str] = None, raise_on_missing: bool = False):
         """
-        Initialize Hesai wrapper with SDK validation.
+        Initialize Hesai wrapper and validate dpkt availability.
         
         Args:
-            sdk_path: Optional path to custom Hesai SDK installation
-            raise_on_missing: If True, raise exception if SDK not found.
-                            If False (default), log warning and use dpkt fallback.
+            sdk_path: Optional legacy parameter (unused; parser uses dpkt)
+            raise_on_missing: If True, raise exception if dpkt is not available.
+                            If False (default), log warning and mark unavailable.
         
         Raises:
             RuntimeError: If raise_on_missing=True and dpkt is not available
         """
         super().__init__()
         
-        # Check for custom SDK path from environment variable
-        if sdk_path is None:
-            sdk_path = os.environ.get("HESAI_SDK_PATH")
-            if sdk_path is None:
-                # Default to the SDK directory in the project
-                sdk_path = str(Path(__file__).parent / "hesai_sdk")
-        
         self.sdk_path = sdk_path
         self.raise_on_missing = raise_on_missing
         
-        # Validate SDK installation
+        # Validate dpkt availability
         validation_result = self.validate_sdk_installation()
         
         if not validation_result.get("available", False):
-            error_msg = validation_result.get("error", "Hesai SDK not found")
+            error_msg = validation_result.get("error", "dpkt not found")
             if raise_on_missing:
                 raise RuntimeError(f"Hesai processing capability is required but not available: {error_msg}")
             else:
-                self.logger.warning(f"Hesai SDK not available: {error_msg}")
+                self.logger.warning(f"Hesai processing not available: {error_msg}")
                 self.sdk_available = False
         else:
             self.sdk_available = True
-            self.sdk_version = validation_result.get("version", "dpkt-fallback")
+            self.sdk_version = validation_result.get("version", "dpkt")
             self.logger.info(f"Hesai processing validated - Method: {validation_result.get('method', 'unknown')}")
     
     def get_vendor_name(self) -> str:
@@ -229,11 +202,7 @@ class HesaiWrapper(BaseVendorWrapper):
     
     def validate_sdk_installation(self) -> Dict[str, Any]:
         """
-        Validate Hesai SDK installation and detect available tools.
-        
-        Checks for (in priority order):
-        1. Hesai C++ SDK (compiled library)
-        2. dpkt library for generic PCAP parsing (fallback)
+        Validate Hesai processing capability (dpkt library).
         
         Returns:
             dict: Validation result with availability and version info
@@ -247,33 +216,7 @@ class HesaiWrapper(BaseVendorWrapper):
             "error": None
         }
         
-        # Method 1: Check for compiled Hesai SDK
-        if self.sdk_path:
-            sdk_dir = Path(self.sdk_path)
-            if sdk_dir.exists() and sdk_dir.is_dir():
-                # Check for compiled library
-                build_dir = sdk_dir / "build"
-                lib_files = [
-                    build_dir / "libPandarGeneralSDK.so",  # Linux
-                    build_dir / "libPandarGeneralSDK.dylib",  # macOS
-                    build_dir / "PandarGeneralSDK.dll",  # Windows
-                ]
-                
-                for lib_file in lib_files:
-                    if lib_file.exists():
-                        result.update({
-                            "available": True,
-                            "version": "hesai_sdk",
-                            "installation_path": str(sdk_dir),
-                            "method": "hesai_sdk",
-                            "message": f"Hesai SDK library found at {lib_file}"
-                        })
-                        return result
-                
-                # SDK directory exists but not built
-                self.logger.debug(f"Hesai SDK directory found at {sdk_dir} but not built")
-        
-        # Method 2: Check dpkt for generic PCAP parsing (fallback)
+        # Check dpkt for Hesai PCAP parsing
         if DPKT_AVAILABLE:
             try:
                 import importlib.metadata
@@ -288,7 +231,7 @@ class HesaiWrapper(BaseVendorWrapper):
             result.update({
                 "available": True,
                 "version": f"dpkt-{dpkt_version}",
-                "method": "dpkt_fallback",
+                "method": "dpkt",
                 "message": f"Using dpkt {dpkt_version} for Hesai PCAP parsing"
             })
             return result
@@ -638,7 +581,7 @@ class HesaiWrapper(BaseVendorWrapper):
                 self.logger.info(f"Processing Hesai packets (max_scans: {max_scans or 'unlimited'})...")
                 self.logger.info(f"Using batched processing (batch_size={batch_size}) for memory efficiency")
                 
-                for ts, buf in pcap:
+                for _, buf in pcap:
                     packet_count += 1
                     
                     if packet_count % 10000 == 0:
@@ -680,7 +623,7 @@ class HesaiWrapper(BaseVendorWrapper):
                             self.logger.info(f"Reached max_scans limit: {valid_packet_count}")
                             break
                             
-                    except (dpkt.dpkt.NeedData, dpkt.dpkt.UnpackError, AttributeError) as e:
+                    except (dpkt.dpkt.NeedData, dpkt.dpkt.UnpackError, AttributeError):
                         # Skip malformed packets
                         continue
                     except ValueError:
@@ -916,7 +859,7 @@ class HesaiWrapper(BaseVendorWrapper):
         try:
             with open(pcap_path, 'rb') as f:
                 pcap = dpkt.pcap.Reader(f)
-                for ts, buf in pcap:
+                for _, buf in pcap:
                     try:
                         eth = dpkt.ethernet.Ethernet(buf)
                         if eth.type != dpkt.ethernet.ETH_TYPE_IP:
@@ -945,7 +888,7 @@ class HesaiWrapper(BaseVendorWrapper):
                         continue
         except Exception as e:
             self.logger.debug(f"Model detection failed: {e}")
-        return "PandarXT-32"  # safe fallback
+        return "PandarXT-32"  # default when header detection fails
 
     def _get_elevation_angle(self, channel_idx: int, sensor_model: str) -> float:
         """

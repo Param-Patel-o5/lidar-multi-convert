@@ -25,7 +25,6 @@ Example:
         print(f"Converted {result['points_converted']} points")
 """
 
-import os
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Callable

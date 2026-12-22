@@ -15,9 +15,7 @@ Supports detection of:
 Requires dpkt library for PCAP parsing (install with: pip install dpkt).
 """
 
-import os
 import json
-import struct
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Any
 import logging
@@ -566,7 +564,7 @@ class VendorDetector:
                 packet_count = 0
                 max_packets = 10  # Check first 10 packets
                 
-                for ts, buf in pcap:
+                for _, buf in pcap:
                     packet_count += 1
                     if packet_count > max_packets:
                         break
@@ -644,7 +642,7 @@ class VendorDetector:
                 packet_count = 0
                 max_packets = 10  # Check first 10 packets
                 
-                for ts, buf in pcap:
+                for _, buf in pcap:
                     packet_count += 1
                     if packet_count > max_packets:
                         break
@@ -732,7 +730,7 @@ class VendorDetector:
                 packet_count = 0
                 max_packets = 50  # Check first 50 packets
                 
-                for ts, buf in pcap:
+                for _, buf in pcap:
                     packet_count += 1
                     if packet_count > max_packets:
                         break
