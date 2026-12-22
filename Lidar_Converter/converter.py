@@ -383,60 +383,6 @@ class LiDARConverter:
         
         return results
     
-    def test_pipeline(self, input_file: str) -> Dict[str, Any]:
-        """
-        End-to-end test on a single file (detects, converts, validates).
-        
-        Args:
-            input_file: Path to test file
-            
-        Returns:
-            dict: Test result with detection, conversion, and validation status
-        """
-        result = {
-            "success": False,
-            "detection": {},
-            "conversion": {},
-            "validation": False,
-            "message": ""
-        }
-        
-        # Step 1: Detection test
-        self.logger.info(f"Testing detection for: {input_file}")
-        detection_result = self.detector.detect_vendor(input_file)
-        result["detection"] = detection_result
-        
-        if not detection_result.get("success", False):
-            result["message"] = "Detection test failed"
-            return result
-        
-        # Step 2: Conversion test
-        vendor = detection_result.get("vendor_name")
-        wrapper = self.get_wrapper(vendor)
-        
-        if wrapper is None:
-            result["message"] = f"Wrapper not available for vendor: {vendor}"
-            return result
-        
-        # Use wrapper's test_conversion method
-        test_output = Path(input_file).with_suffix(".las")
-        test_result = wrapper.test_conversion(input_file, str(test_output))
-        result["conversion"] = test_result
-        
-        # Step 3: Overall success
-        result["success"] = (
-            detection_result.get("success", False) and
-            test_result.get("success", False)
-        )
-        result["validation"] = test_result.get("validation_result", False)
-        
-        if result["success"]:
-            result["message"] = "Pipeline test passed"
-        else:
-            result["message"] = "Pipeline test failed"
-        
-        return result
-    
     def health_check(self) -> Dict[str, Any]:
         """
         Verify all wrappers are installed and working.

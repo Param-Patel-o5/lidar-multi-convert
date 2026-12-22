@@ -340,43 +340,6 @@ class VendorDetector:
         
         return result
     
-    def _check_extension(self, file_path: Path, detection_info: Dict) -> Optional[str]:
-        """Check if file extension matches known vendor patterns."""
-        extension = file_path.suffix.lower()
-        
-        # For PCAP files, check specific filename patterns first
-        if extension == ".pcap":
-            # Check for Velodyne files first (more specific patterns)
-            if ("velodyne" in file_path.name.lower() or 
-                "vlp16" in file_path.name.lower() or 
-                "vlp32" in file_path.name.lower() or
-                "vls128" in file_path.name.lower()):
-                detection_info["detection_methods"].append("extension_match_velodyne")
-                logger.info(f"Extension match for velodyne: {extension} (filename hint)")
-                return "velodyne"
-            # Check for Ouster files (by filename pattern)
-            elif "ouster" in file_path.name.lower() or "os-" in file_path.name.lower():
-                detection_info["detection_methods"].append("extension_match_ouster")
-                logger.info(f"Extension match for ouster: {extension} (filename hint)")
-                return "ouster"
-        
-        # For other extensions or non-PCAP files, check all vendors
-        for vendor, patterns in self.vendor_patterns.items():
-            if extension in patterns["extensions"]:
-                detection_info["detection_methods"].append(f"extension_match_{vendor}")
-                logger.info(f"Extension match for {vendor}: {extension}")
-                return vendor
-        
-        # For PCAP files, check other vendors
-        if extension == ".pcap":
-            for vendor, patterns in self.vendor_patterns.items():
-                if extension in patterns["extensions"] and vendor != "velodyne":
-                    detection_info["detection_methods"].append(f"extension_match_{vendor}")
-                    logger.info(f"Extension match for {vendor}: {extension}")
-                    return vendor
-        
-        return None
-    
     def _check_extension_scored(self, file_path: Path, detection_info: Dict) -> Dict[str, float]:
         """Check file extension and return scores for all matching vendors."""
         extension = file_path.suffix.lower()
@@ -463,56 +426,6 @@ class VendorDetector:
         
         return scores
     
-    
-    def _check_magic_bytes(self, file_path: Path, detection_info: Dict) -> Optional[str]:
-        """Check file magic bytes against known vendor signatures."""
-        try:
-            with open(file_path, 'rb') as f:
-                # Read first 1024 bytes for magic byte analysis
-                header = f.read(1024)
-            
-            for vendor, patterns in self.vendor_patterns.items():
-                for magic_bytes in patterns.get("magic_bytes", []):
-                    if header.startswith(magic_bytes):
-                        detection_info["detection_methods"].append(f"magic_bytes_{vendor}")
-                        detection_info["magic_bytes_found"] = magic_bytes.hex()
-                        logger.info(f"Magic bytes match for {vendor}: {magic_bytes.hex()}")
-                        return vendor
-            
-            # Check for RIEGL signature in header
-            if b"RIEGL" in header:
-                detection_info["detection_methods"].append("magic_bytes_riegl")
-                logger.info("RIEGL signature found in header")
-                return "riegl"
-                
-        except Exception as e:
-            logger.warning(f"Error reading magic bytes: {e}")
-            detection_info["magic_bytes_error"] = str(e)
-        
-        return None
-    
-    def _check_companion_files(self, file_path: Path, detection_info: Dict) -> Optional[str]:
-        """Check for required companion files (like JSON metadata)."""
-        for vendor, patterns in self.vendor_patterns.items():
-            required_files = patterns.get("required_files", [])
-            
-            for req_ext in required_files:
-                companion_file = file_path.with_suffix(req_ext)
-                if companion_file.exists():
-                    # For Ouster, also check JSON content
-                    if vendor == "ouster" and req_ext == ".json":
-                        if self._validate_ouster_json(companion_file):
-                            detection_info["detection_methods"].append(f"companion_file_{vendor}")
-                            detection_info["companion_file"] = str(companion_file)
-                            logger.info(f"Companion file match for {vendor}: {companion_file}")
-                            return vendor
-                else:
-                    # If Ouster file doesn't have JSON, don't detect as Velodyne
-                    if vendor == "ouster" and req_ext == ".json":
-                        logger.info(f"No JSON metadata found for Ouster file: {file_path}")
-                        return None
-        
-        return None
     
     def _validate_ouster_json(self, json_path: Path) -> bool:
         """Validate that JSON file contains Ouster-specific metadata."""

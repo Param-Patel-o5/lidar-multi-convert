@@ -10,7 +10,6 @@ Usage:
     lidar-converter batch <input_dir> -o <output_dir>
     lidar-converter detect <input_file>
     lidar-converter health
-    lidar-converter test <input_file>
 """
 
 import sys
@@ -565,69 +564,6 @@ def cmd_health(args, config: Dict[str, Any]) -> int:
     return 0 if health.get("status") == "ok" else 1
 
 
-def cmd_test(args, config: Dict[str, Any]) -> int:
-    """
-    Handle test command.
-    
-    Args:
-        args: Parsed arguments
-        config: Configuration dictionary
-        
-    Returns:
-        int: Exit code (0 for success, 1 for failure)
-    """
-    input_file = args.input_file
-    
-    if RICH_AVAILABLE:
-        console.print(f"[cyan]Testing pipeline with:[/cyan] {input_file}\n")
-    
-    converter = LiDARConverter()
-    result = converter.test_pipeline(input_file)
-    
-    if args.output_format == "json":
-        print(json.dumps(result, indent=2, default=str))
-        return 0 if result.get("success") else 1
-    
-    # Format test result
-    if RICH_AVAILABLE:
-        status = "[green]✓ PASSED[/green]" if result.get("success") else "[red]✗ FAILED[/red]"
-        
-        table = Table(title="Pipeline Test Result", box=box.ROUNDED)
-        table.add_column("Stage", style="cyan")
-        table.add_column("Status", style="white")
-        
-        # Detection stage
-        detection = result.get("detection", {})
-        det_status = "[green]✓[/green]" if detection.get("success") else "[red]✗[/red]"
-        table.add_row("Detection", f"{det_status} {detection.get('vendor_name', 'N/A')}")
-        
-        # Conversion stage
-        conversion = result.get("conversion", {})
-        conv_status = "[green]✓[/green]" if conversion.get("success") else "[red]✗[/red]"
-        table.add_row("Conversion", conv_status)
-        
-        # Validation stage
-        val_status = "[green]✓[/green]" if result.get("validation") else "[red]✗[/red]"
-        table.add_row("Validation", val_status)
-        
-        table.add_row("Overall", status)
-        
-        console.print(table)
-        console.print(f"\n[white]{result.get('message', '')}[/white]")
-    else:
-        print(f"\n{'='*60}")
-        print(f"Pipeline Test Result")
-        print(f"{'='*60}")
-        print(f"Overall: {'PASSED' if result.get('success') else 'FAILED'}")
-        print(f"Detection: {'✓' if result.get('detection', {}).get('success') else '✗'}")
-        print(f"Conversion: {'✓' if result.get('conversion', {}).get('success') else '✗'}")
-        print(f"Validation: {'✓' if result.get('validation') else '✗'}")
-        print(f"Message: {result.get('message', '')}")
-        print(f"{'='*60}\n")
-    
-    return 0 if result.get("success") else 1
-
-
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
@@ -729,10 +665,6 @@ For more information, see: https://github.com/Param-Patel-o5/lidar-multi-convert
     # Health command
     subparsers.add_parser("health", help="Check health status of all vendors")
     
-    # Test command
-    test_parser = subparsers.add_parser("test", help="Test entire pipeline on a file")
-    test_parser.add_argument("input_file", type=str, help="Input test file")
-    
     return parser.parse_args()
 
 
@@ -767,8 +699,6 @@ def main() -> int:
             return cmd_detect(args, config)
         elif args.command == "health":
             return cmd_health(args, config)
-        elif args.command == "test":
-            return cmd_test(args, config)
         else:
             print(f"Error: Unknown command: {args.command}", file=sys.stderr)
             return 2
