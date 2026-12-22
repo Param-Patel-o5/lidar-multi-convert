@@ -1,0 +1,457 @@
+[
+  {
+    "idx": 1,
+    "file": "hesai_BusyRoad.pcap",
+    "neutral": "capture_01.pcap",
+    "orig": {
+      "detected": "hesai",
+      "success": true,
+      "total": 7.0,
+      "margin": 3.25,
+      "runner_up": "velodyne",
+      "signals": {
+        "ext": 1.0,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 0.0
+      }
+    },
+    "neut": {
+      "detected": "hesai",
+      "success": true,
+      "total": 6.75,
+      "margin": 3.0,
+      "runner_up": "velodyne",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 0.0
+      }
+    }
+  },
+  {
+    "idx": 2,
+    "file": "hesai_YEG3D_Zone1.pcap",
+    "neutral": "capture_02.pcap",
+    "orig": {
+      "detected": "hesai",
+      "success": true,
+      "total": 9.0,
+      "margin": 5.25,
+      "runner_up": "velodyne",
+      "signals": {
+        "ext": 1.0,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 1.0
+      }
+    },
+    "neut": {
+      "detected": "hesai",
+      "success": true,
+      "total": 8.75,
+      "margin": 5.0,
+      "runner_up": "velodyne",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 1.0
+      }
+    }
+  },
+  {
+    "idx": 3,
+    "file": "hesai_YEG3D_Zone4.pcap",
+    "neutral": "capture_03.pcap",
+    "orig": {
+      "detected": "hesai",
+      "success": true,
+      "total": 9.0,
+      "margin": 5.25,
+      "runner_up": "velodyne",
+      "signals": {
+        "ext": 1.0,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 1.0
+      }
+    },
+    "neut": {
+      "detected": "hesai",
+      "success": true,
+      "total": 8.75,
+      "margin": 5.0,
+      "runner_up": "velodyne",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 1.0
+      }
+    }
+  },
+  {
+    "idx": 4,
+    "file": "hesai_YEG3D_Zone7.pcap",
+    "neutral": "capture_04.pcap",
+    "orig": {
+      "detected": "hesai",
+      "success": true,
+      "total": 9.0,
+      "margin": 5.25,
+      "runner_up": "velodyne",
+      "signals": {
+        "ext": 1.0,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 1.0
+      }
+    },
+    "neut": {
+      "detected": "hesai",
+      "success": true,
+      "total": 8.75,
+      "margin": 5.0,
+      "runner_up": "velodyne",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 1.0
+      }
+    }
+  },
+  {
+    "idx": 5,
+    "file": "HAP_CityRoad.lvx2",
+    "neutral": "capture_05.lvx2",
+    "orig": {
+      "detected": "livox",
+      "success": true,
+      "total": 3.25,
+      "margin": 3.25,
+      "runner_up": "ouster",
+      "signals": {
+        "ext": 0.5,
+        "mag": 1.0,
+        "cmp": 0.0,
+        "prt": 0.0,
+        "str": 0.0,
+        "siz": 0.0
+      }
+    },
+    "neut": {
+      "detected": "livox",
+      "success": true,
+      "total": 3.25,
+      "margin": 3.25,
+      "runner_up": "ouster",
+      "signals": {
+        "ext": 0.5,
+        "mag": 1.0,
+        "cmp": 0.0,
+        "prt": 0.0,
+        "str": 0.0,
+        "siz": 0.0
+      }
+    }
+  },
+  {
+    "idx": 6,
+    "file": "Indoor_sampledata.lvx2",
+    "neutral": "capture_06.lvx2",
+    "orig": {
+      "detected": "livox",
+      "success": true,
+      "total": 3.25,
+      "margin": 3.25,
+      "runner_up": "ouster",
+      "signals": {
+        "ext": 0.5,
+        "mag": 1.0,
+        "cmp": 0.0,
+        "prt": 0.0,
+        "str": 0.0,
+        "siz": 0.0
+      }
+    },
+    "neut": {
+      "detected": "livox",
+      "success": true,
+      "total": 3.25,
+      "margin": 3.25,
+      "runner_up": "ouster",
+      "signals": {
+        "ext": 0.5,
+        "mag": 1.0,
+        "cmp": 0.0,
+        "prt": 0.0,
+        "str": 0.0,
+        "siz": 0.0
+      }
+    }
+  },
+  {
+    "idx": 7,
+    "file": "Outdoor_sampledata.lvx2",
+    "neutral": "capture_07.lvx2",
+    "orig": {
+      "detected": "livox",
+      "success": true,
+      "total": 3.25,
+      "margin": 3.25,
+      "runner_up": "ouster",
+      "signals": {
+        "ext": 0.5,
+        "mag": 1.0,
+        "cmp": 0.0,
+        "prt": 0.0,
+        "str": 0.0,
+        "siz": 0.0
+      }
+    },
+    "neut": {
+      "detected": "livox",
+      "success": true,
+      "total": 3.25,
+      "margin": 3.25,
+      "runner_up": "ouster",
+      "signals": {
+        "ext": 0.5,
+        "mag": 1.0,
+        "cmp": 0.0,
+        "prt": 0.0,
+        "str": 0.0,
+        "siz": 0.0
+      }
+    }
+  },
+  {
+    "idx": 8,
+    "file": "StaticCarIntersection_Livox-HAP.pcap",
+    "neutral": "capture_08.pcap",
+    "orig": {
+      "detected": "livox",
+      "success": true,
+      "total": 5.75,
+      "margin": 5.5,
+      "runner_up": "ouster",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 0.0,
+        "siz": 1.0
+      }
+    },
+    "neut": {
+      "detected": "livox",
+      "success": true,
+      "total": 5.75,
+      "margin": 5.5,
+      "runner_up": "ouster",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 0.0,
+        "siz": 1.0
+      }
+    }
+  },
+  {
+    "idx": 9,
+    "file": "OS-2-128_v2.5.1-rc.1_1024x10_20230419_100425-000.pcap",
+    "neutral": "capture_09.pcap",
+    "orig": {
+      "detected": "ouster",
+      "success": true,
+      "total": 5.72,
+      "margin": 5.47,
+      "runner_up": "hesai",
+      "signals": {
+        "ext": 1.0,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 0.0,
+        "siz": 0.86
+      }
+    },
+    "neut": {
+      "detected": "ouster",
+      "success": true,
+      "total": 7.97,
+      "margin": 7.72,
+      "runner_up": "hesai",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 1.0,
+        "prt": 1.0,
+        "str": 0.0,
+        "siz": 0.86
+      }
+    }
+  },
+  {
+    "idx": 10,
+    "file": "Urban_Drive_.pcap",
+    "neutral": "capture_10.pcap",
+    "orig": {
+      "detected": "ouster",
+      "success": true,
+      "total": 8.25,
+      "margin": 8.0,
+      "runner_up": "hesai",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 1.0,
+        "prt": 1.0,
+        "str": 0.0,
+        "siz": 1.0
+      }
+    },
+    "neut": {
+      "detected": "ouster",
+      "success": true,
+      "total": 8.25,
+      "margin": 8.0,
+      "runner_up": "hesai",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 1.0,
+        "prt": 1.0,
+        "str": 0.0,
+        "siz": 1.0
+      }
+    }
+  },
+  {
+    "idx": 11,
+    "file": "CarLoop_Velodyne-VLP16.pcap",
+    "neutral": "capture_11.pcap",
+    "orig": {
+      "detected": "velodyne",
+      "success": true,
+      "total": 8.72,
+      "margin": 3.25,
+      "runner_up": "hesai",
+      "signals": {
+        "ext": 1.0,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 0.86
+      }
+    },
+    "neut": {
+      "detected": "velodyne",
+      "success": true,
+      "total": 8.47,
+      "margin": 3.0,
+      "runner_up": "hesai",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 0.86
+      }
+    }
+  },
+  {
+    "idx": 12,
+    "file": "Drone_Velodyne-HDL32.pcap",
+    "neutral": "capture_12.pcap",
+    "orig": {
+      "detected": "velodyne",
+      "success": true,
+      "total": 8.92,
+      "margin": 3.25,
+      "runner_up": "hesai",
+      "signals": {
+        "ext": 1.0,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 0.96
+      }
+    },
+    "neut": {
+      "detected": "velodyne",
+      "success": true,
+      "total": 8.67,
+      "margin": 3.0,
+      "runner_up": "hesai",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 0.96
+      }
+    }
+  },
+  {
+    "idx": 13,
+    "file": "OfficeWalking_Velodyne-VLS128.pcap",
+    "neutral": "capture_13.pcap",
+    "orig": {
+      "detected": "velodyne",
+      "success": true,
+      "total": 8.96,
+      "margin": 3.25,
+      "runner_up": "hesai",
+      "signals": {
+        "ext": 1.0,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 0.98
+      }
+    },
+    "neut": {
+      "detected": "velodyne",
+      "success": true,
+      "total": 8.71,
+      "margin": 3.0,
+      "runner_up": "hesai",
+      "signals": {
+        "ext": 0.5,
+        "mag": 0.0,
+        "cmp": 0.0,
+        "prt": 1.0,
+        "str": 1.0,
+        "siz": 0.98
+      }
+    }
+  }
+]
