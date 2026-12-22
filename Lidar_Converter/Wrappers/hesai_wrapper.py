@@ -915,10 +915,10 @@ class HesaiWrapper(BaseVendorWrapper):
         azimuth_rad = np.radians(azimuth)
         elevation_rad = np.radians(elevation)
         
-        # Calculate Cartesian coordinates
-        # Hesai coordinate system: X forward, Y left, Z up
-        x = distance * np.cos(elevation_rad) * np.cos(azimuth_rad)
-        y = distance * np.cos(elevation_rad) * np.sin(azimuth_rad)
+        # Calculate Cartesian coordinates per Hesai SDK (pandarGeneral_internal.cc):
+        # Azimuth 0 points along +Y and increases clockwise viewed from +Z toward +X.
+        x = distance * np.cos(elevation_rad) * np.sin(azimuth_rad)
+        y = distance * np.cos(elevation_rad) * np.cos(azimuth_rad)
         z = distance * np.sin(elevation_rad)
         
         return float(x), float(y), float(z)

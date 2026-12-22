@@ -49,14 +49,6 @@ def _build_livox_sdk2_packet(data_type: int, dot_num: int, data_bytes: bytes) ->
     return hdr + data_bytes
 
 
-@pytest.mark.xfail(
-    reason=(
-        "hesai_wrapper._polar_to_cartesian (lines 920-921) computes "
-        "x = r*cos(el)*cos(az), y = r*cos(el)*sin(az) instead of the Hesai manual "
-        "convention x = r*cos(el)*sin(az), y = r*cos(el)*cos(az) (X and Y swapped)"
-    ),
-    strict=True,
-)
 def test_hesai_pandar128_v14_hand_verified() -> None:
     # Block azimuth = 21.42 deg, dist_raw = 250 * 4 mm = 1.000 m, ch 0 (el=14.436, az_off=3.257)
     # Hand-computed (x=d*cos(el)*sin(az), y=d*cos(el)*cos(az), z=d*sin(el)):
@@ -73,14 +65,6 @@ def test_hesai_pandar128_v14_hand_verified() -> None:
     assert pts[0, 3] == pytest.approx(180.0)
 
 
-@pytest.mark.xfail(
-    reason=(
-        "hesai_wrapper._polar_to_cartesian (lines 920-921) computes "
-        "x = r*cos(el)*cos(az), y = r*cos(el)*sin(az) instead of the Hesai manual "
-        "convention x = r*cos(el)*sin(az), y = r*cos(el)*cos(az) (X and Y swapped)"
-    ),
-    strict=True,
-)
 def test_hesai_xt32m1x_v61_hand_verified() -> None:
     # Block azimuth = 90.00 deg, spin_speed = 600 RPM, ch 0 (el=+15.0, firetime_us=0.368 -> +0.0013248 deg)
     # dist_raw = 2500 * 4 mm = 10.000 m
@@ -135,6 +119,18 @@ def test_livox_pcap_datatypes_and_no_return() -> None:
     # Unknown data_type raises ValueError
     with pytest.raises(ValueError, match="Unsupported Livox PCAP data_type: 0x99"):
         w._parse_livox_packet(_build_livox_sdk2_packet(0x99, 1, b"\x00" * 14), True)
+
+
+def test_livox_spherical_hand_verified() -> None:
+    # Livox-SDK2 LivoxLidarSpherPoint (data_type 0x03):
+    # depth = 2000 mm (2.0 m), theta = 60.00 deg (zenith from +Z), phi = 30.00 deg (azimuth from +X)
+    # Hand-computed: x = 2*sin(60)*cos(30) = 1.5, y = 2*sin(60)*sin(30) = 0.8660254, z = 2*cos(60) = 1.0
+    w = livox_wrapper.LivoxWrapper()
+    payload = struct.pack("<IHHBB", 2000, 6000, 3000, 140, 0)
+    pts = w._parse_livox_packet(_build_livox_sdk2_packet(0x03, 1, payload), preserve_intensity=True)
+    assert pts is not None
+    assert pts.shape == (1, 4)
+    np.testing.assert_allclose(pts[0], [1.5, 0.8660254, 1.0, 140.0], atol=1e-5)
 
 
 def test_livox_lvx2_extrinsics_and_no_return(tmp_path: Path) -> None:

@@ -341,7 +341,7 @@ pytest tests -v
 pytest tests --cov=Lidar_Converter --cov-report=term-missing
 ```
 
-All synthetic regression tests run without `Sample_Data`; tests under `tests/test_sample_data.py` automatically skip when `Lidar_Converter/Sample_Data/` is absent. The two Hesai coordinate tests in `tests/test_parsers.py` are marked `xfail` due to an X/Y convention mismatch in `hesai_wrapper._polar_to_cartesian`.
+All synthetic regression tests run without `Sample_Data`; tests under `tests/test_sample_data.py` automatically skip when `Lidar_Converter/Sample_Data/` is absent.
 
 ## Development
 
