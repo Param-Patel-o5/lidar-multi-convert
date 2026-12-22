@@ -352,25 +352,7 @@ class OusterWrapper(BaseVendorWrapper):
                 point_count = len(points)
                 
                 self.logger.debug(f"Writing LAS file: {output_path}")
-                
-                # Create LAS header
-                header = laspy.LasHeader(point_format=1, version="1.2")
-                header.x_scale = 0.001  # 1mm precision
-                header.y_scale = 0.001
-                header.z_scale = 0.001
-                header.x_offset = float(points[:, 0].mean())
-                header.y_offset = float(points[:, 1].mean())
-                header.z_offset = float(points[:, 2].mean())
-                
-                # Create LAS data
-                las_file = laspy.LasData(header)
-                las_file.x = points[:, 0]
-                las_file.y = points[:, 1]
-                las_file.z = points[:, 2]
-                las_file.intensity = points[:, 3].astype(np.uint16) if preserve_intensity else np.zeros(point_count, dtype=np.uint16)
-                
-                # Write LAS file
-                las_file.write(str(output_path))
+                self._create_las_file(points, output_path, preserve_intensity)
                 
                 result.update({
                     "success": True,
@@ -651,25 +633,7 @@ class OusterWrapper(BaseVendorWrapper):
                 point_count = len(points)
                 
                 self.logger.debug(f"Writing LAS file: {las_path}")
-                
-                # Create LAS header
-                header = laspy.LasHeader(point_format=1, version="1.2")
-                header.x_scale = 0.001  # 1mm precision
-                header.y_scale = 0.001
-                header.z_scale = 0.001
-                header.x_offset = float(points[:, 0].mean())
-                header.y_offset = float(points[:, 1].mean())
-                header.z_offset = float(points[:, 2].mean())
-                
-                # Create LAS data
-                las_file = laspy.LasData(header)
-                las_file.x = points[:, 0]
-                las_file.y = points[:, 1]
-                las_file.z = points[:, 2]
-                las_file.intensity = points[:, 3].astype(np.uint16) if preserve_intensity else np.zeros(point_count, dtype=np.uint16)
-                
-                # Write LAS file
-                las_file.write(str(las_path))
+                self._create_las_file(points, las_path, preserve_intensity)
                 
                 # Compress to LAZ
                 compression_result = self._compress_las_to_laz(las_path, output_path)

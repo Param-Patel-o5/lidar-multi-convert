@@ -437,43 +437,6 @@ class VelodyneWrapper(BaseVendorWrapper):
         self.logger.info(f"Extracted {len(result):,} points from {scan_count} scans")
         return result
     
-    def _create_las_file(
-        self, 
-        points: np.ndarray, 
-        output_path: str, 
-        preserve_intensity: bool
-    ) -> None:
-        """
-        Create LAS file from point cloud data.
-        
-        Args:
-            points: Point cloud array [x, y, z, intensity]
-            output_path: Output file path
-            preserve_intensity: Whether to include intensity data
-        """
-        # Create LAS header
-        header = laspy.LasHeader(point_format=1, version="1.2")
-        header.x_scale = 0.001  # 1mm precision
-        header.y_scale = 0.001
-        header.z_scale = 0.001
-        header.x_offset = float(points[:, 0].mean())
-        header.y_offset = float(points[:, 1].mean())
-        header.z_offset = float(points[:, 2].mean())
-        
-        # Create LAS data
-        las_file = laspy.LasData(header)
-        las_file.x = points[:, 0]
-        las_file.y = points[:, 1]
-        las_file.z = points[:, 2]
-        
-        if preserve_intensity and points.shape[1] > 3:
-            las_file.intensity = points[:, 3].astype(np.uint16)
-        else:
-            las_file.intensity = np.zeros(len(points), dtype=np.uint16)
-        
-        # Write LAS file
-        las_file.write(str(output_path))
-    
     def convert(
         self,
         input_path: str,

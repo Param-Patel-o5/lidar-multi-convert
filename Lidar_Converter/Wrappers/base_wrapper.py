@@ -132,6 +132,46 @@ class BaseVendorWrapper(ABC):
         
         return {"valid": True}
     
+    def _create_las_file(
+        self,
+        points: np.ndarray,
+        output_path: str,
+        preserve_intensity: bool = True,
+    ) -> None:
+        """
+        Create a LAS 1.2 (point format 1) file from point cloud data.
+
+        Uses 0.001 m (1 mm) scale and coordinate means as header offsets.
+        Writes unreferenced sensor-frame coordinates (no CRS metadata).
+
+        Args:
+            points: Point cloud array [x, y, z, intensity]
+            output_path: Output file path
+            preserve_intensity: Whether to include intensity data
+        """
+        import laspy
+
+        header = laspy.LasHeader(point_format=1, version="1.2")
+        header.x_scale = 0.001  # 1mm precision
+        header.y_scale = 0.001
+        header.z_scale = 0.001
+        header.x_offset = float(points[:, 0].mean())
+        header.y_offset = float(points[:, 1].mean())
+        header.z_offset = float(points[:, 2].mean())
+
+        las_file = laspy.LasData(header)
+        las_file.x = points[:, 0]
+        las_file.y = points[:, 1]
+        las_file.z = points[:, 2]
+
+        if preserve_intensity and points.shape[1] >= 4:
+            las_file.intensity = points[:, 3].astype(np.uint16)
+        else:
+            las_file.intensity = np.zeros(len(points), dtype=np.uint16)
+
+        las_file.write(str(output_path))
+        self.logger.debug(f"LAS file written: {output_path}")
+    
     def _points_to_pcd(self, points: np.ndarray, output_path: str, 
                        preserve_intensity: bool = True) -> Dict[str, Any]:
         """
