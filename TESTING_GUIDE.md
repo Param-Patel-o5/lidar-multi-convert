@@ -22,7 +22,7 @@ On Windows, if Rich tables error on Unicode, keep `--output-format json`.
 | **Ouster** | **`ouster-sdk>=0.15.1`** | Required dependency (no `ouster-cli` fallback; raises `RuntimeError` if missing). Needs companion `.json` metadata. |
 | **Velodyne** | **`velodyne-decoder>=3.1.0`** | Required dependency (no `dpkt` fallback; raises `RuntimeError` if missing). Model auto-detected from filename (`VLP-16` default). |
 | **Livox** | **Project-native `dpkt` + `np.frombuffer`** (PCAP) / **frame walker + `np.frombuffer`** (LVX2) | Uses `dpkt` and `numpy` (both required dependencies). LVX2 applies `DeviceInfo` extrinsics (`roll, pitch, yaw` in deg, `x, y, z` in cm `/ 100.0` → m) when `extrinsic_enable == 1`. **LVX1 is not supported** (raises `ValueError`). |
-| **Hesai** | **Project-native `dpkt` + `struct`** | Uses `dpkt` (required dependency). Supports protocol `v1.4` (Pandar128E3X, calibrated CSV angle tables) and `v6.1` (XT32M1X, nominal `+15°..-16°` elevation + firing-time correction); other versions raise `ValueError`. |
+| **Hesai** | **Project-native `dpkt` + `struct`** | Uses `dpkt` (required dependency). Supports protocol `v1.4` (Pandar128E3X, hardcoded angle tables copied from Hesai's correction file) and `v6.1` (XT32M1X, nominal `+15°..-16°` elevation + firing-time correction); other versions raise `ValueError`. Dual-return packets emit every non-zero return with no return label. |
 
 ### Output Semantics & Limitations
 

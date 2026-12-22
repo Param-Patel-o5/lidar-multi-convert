@@ -14,10 +14,10 @@ A vendor-agnostic LiDAR data conversion system that automatically identifies the
 
 ## Supported Sensors
 
-- ✅ **Ouster**: OS-0, OS-1, OS-2, OS-Dome series (16/32/64/128 channels) via `ouster-sdk`
-- ✅ **Velodyne**: VLP-16, VLP-32C, HDL-32E, HDL-64E, VLS-128 via `velodyne-decoder`
-- ✅ **Hesai**: Pandar128E3X (protocol `v1.4`, calibrated angle tables) and XT32M1X / PandarXT-32 (protocol `v6.1`, 32 channels, nominal `+15°..-16°` elevation + firing-time correction); other Hesai protocol versions raise `ValueError`
-- ✅ **Livox**: HAP (PCAP `LivoxLidarEthernetPacket`) and LVX2 (data types `0x01` CartesianHigh, `0x02` CartesianLow, `0x03` Spherical; `0x00` IMU skipped; `DeviceInfo` extrinsics applied when `extrinsic_enable == 1`). CSV path is also present; LVX1 is not supported (raises `ValueError`).
+- ✅ **Ouster**: Through `ouster-sdk` (requires metadata JSON; see notes below)
+- ✅ **Velodyne**: Through `velodyne-decoder` (model selected from filename; see notes below)
+- ✅ **Hesai**: Pandar128E3X (protocol `v1.4`) and XT32M1X (protocol `v6.1`, nominal `+15°..-16°` elevation + firing-time correction); other Hesai protocol versions raise `ValueError`
+- ✅ **Livox**: HAP and Mid-360 (tested; PCAP `LivoxLidarEthernetPacket` and LVX2 data types `0x01`/`0x02`/`0x03`, `0x00` IMU skipped, `DeviceInfo` extrinsics applied when `extrinsic_enable == 1`). CSV path is also present; LVX1 is not supported (raises `ValueError`).
 - 🚧 **RoboSense**: RS-LiDAR-M1, RS-Ruby, RS-Helios (planned)
 
 ## Supported Formats
@@ -96,9 +96,9 @@ A vendor-agnostic LiDAR data conversion system that automatically identifies the
 
 | Vendor | Parser / SDK | Status |
 |--------|--------------|--------|
-| Ouster | `ouster-sdk>=0.15.1` (PyPI, required) | Required C++ SDK bindings (no fallback; raises `RuntimeError` if missing). Requires companion `.json` metadata. |
-| Velodyne | `velodyne-decoder>=3.1.0` (PyPI, required) | Required C++ SDK bindings (no fallback; raises `RuntimeError` if missing). Model auto-detected from filename (`VLP-16` default). |
-| Hesai | Project-native Python parser (`dpkt` + `struct`) | Supports protocol `v1.4` (Pandar128E3X, calibrated CSV angle tables) and `v6.1` (XT32M1X, nominal elevation + firing-time correction); other versions raise `ValueError`. |
+| Ouster | `ouster-sdk>=0.15.1` (PyPI, required) | Required C++ SDK bindings (no fallback; raises `RuntimeError` if missing). Requires metadata `.json` (should match capture name; if none matches, uses any `.json` in the same folder). |
+| Velodyne | `velodyne-decoder>=3.1.0` (PyPI, required) | Required C++ SDK bindings (no fallback; raises `RuntimeError` if missing). Model taken from filename (`VLP-16`, `VLP-32`, `HDL-32`, `HDL-64`, `VLS-128` substrings), defaults to `VLP-16`; a wrong model raises an error. |
+| Hesai | Project-native Python parser (`dpkt` + `struct`) | Supports protocol `v1.4` (Pandar128E3X, hardcoded angle tables copied from Hesai's correction file) and `v6.1` (XT32M1X, nominal elevation + firing-time correction); other versions raise `ValueError`. |
 | Livox | Project-native Python/NumPy parser (`dpkt` + `np.frombuffer`) | Decodes PCAP (`LivoxLidarEthernetPacket`) and LVX2 (frame/package walker + `DeviceInfo` extrinsics). LVX1 is not supported (raises `ValueError`). |
 
 
@@ -143,19 +143,22 @@ lidar-converter health
 
 | Vendor | Conversion backend | Notes |
 |--------|-------------------|--------|
-| Ouster | **ouster-sdk** (PyPI, required) | Requires companion `.json` metadata file next to the PCAP (or `-c`). Raises `RuntimeError` if `ouster-sdk` is missing. |
-| Velodyne | **velodyne-decoder** (PyPI, required) | Model auto-detected from filename (defaults to `VLP-16`). Raises `RuntimeError` if `velodyne-decoder` is missing. |
-| Livox | **dpkt** + **NumPy** (PCAP) / frame walker + **NumPy** (LVX2) | Project-native parsers. Applies `DeviceInfo` extrinsics (`roll, pitch, yaw` in degrees via `Rz(yaw) @ Ry(pitch) @ Rx(roll)`, `x, y, z` in cm `/ 100.0` → metres) when `extrinsic_enable == 1`. LVX1 is not supported (raises `ValueError`). |
-| Hesai | **dpkt** + `struct` | Project-native parser. Dispatches on protocol version: `v1.4` (Pandar128E3X, calibrated CSV angle tables) and `v6.1` (XT32M1X, nominal `+15°..-16°` elevation + firing-time correction); other versions raise `ValueError`. |
+| Ouster | **ouster-sdk** (PyPI, required) | Requires metadata `.json` (pass `-c` or name it after the capture). If no name matches, any `.json` in the same folder is used — **warning:** this can pick the wrong sensor calibration when several `.json` files are present. Raises `RuntimeError` if `ouster-sdk` is missing. |
+| Velodyne | **velodyne-decoder** (PyPI, required) | Model is taken from filename substrings (`VLP-16`, `VLP-32`, `HDL-32`, `HDL-64`, `VLS-128`) and defaults to `VLP-16`; a wrong model raises an error. Raises `RuntimeError` if `velodyne-decoder` is missing. |
+| Livox | **dpkt** + **NumPy** (PCAP) / frame walker + **NumPy** (LVX2) | Project-native parsers (HAP and Mid-360 tested). Applies `DeviceInfo` extrinsics (`roll, pitch, yaw` in degrees via `Rz(yaw) @ Ry(pitch) @ Rx(roll)`, `x, y, z` in cm `/ 100.0` → metres) when `extrinsic_enable == 1`. LVX1 is not supported (raises `ValueError`). |
+| Hesai | **dpkt** + `struct` | Project-native parser. Dispatches on protocol version: `v1.4` (Pandar128E3X, hardcoded angle tables copied from Hesai's correction file) and `v6.1` (XT32M1X, nominal `+15°..-16°` elevation + firing-time correction); other versions raise `ValueError`. Dual-return packets emit every non-zero return with no return label. |
 
 ### Coordinate Reference, Point Filtering, and Limitations
 
 - **Coordinate Frame**: All outputs store **unreferenced sensor-frame coordinates in metres** (no CRS, EPSG, or WKT metadata is written).
+- **Intensity**: Stored as a raw `uint16` cast in LAS/LAZ with **no per-vendor rescaling**.
 - **No-Return Filtering**: Only true no-return points (`raw distance == 0`, or local `(x, y, z) == (0, 0, 0)` before extrinsics) are dropped.
 - **Limitations**:
   - **No reference-decoder validation**: Point-by-point comparison against compiled Hesai C++ SDK / PandarView or headless Livox SDK2 / Livox Viewer CLI has not been performed.
   - **LVX1 unsupported**: Only LVX2 is supported; LVX1 files raise `ValueError("LVX1 is not supported in this version")`.
-  - **Hesai protocol scope**: Only protocol `v1.4` (Pandar128E3X) and `v6.1` (XT32M1X) are implemented; other Hesai protocol versions raise `ValueError`.
+  - **Hesai protocol scope & returns**: Only protocol `v1.4` (Pandar128E3X, hardcoded angle tables copied from Hesai's correction file) and `v6.1` (XT32M1X) are implemented; other Hesai protocol versions raise `ValueError`. Dual-return packets emit every non-zero return with no return label.
+  - **Ouster JSON fallback warning**: If no metadata JSON matches the capture name (and `-c` is not given), any `.json` file in the same folder is used, which can select the wrong sensor calibration when several are present.
+  - **Velodyne filename dependency**: Model selection checks filename substrings (`VLP-16`, `VLP-32`, `HDL-32`, `HDL-64`, `VLS-128`) and defaults to `VLP-16`; a wrong model raises an error from `velodyne-decoder`.
 
 GitHub source repo: **[github.com/Param-Patel-o5/lidar-multi-convert](https://github.com/Param-Patel-o5/lidar-multi-convert)** (PyPI package name remains `lidar-converter`).
 
@@ -372,8 +375,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 The system uses multiple detection methods with weighted confidence scoring:
 
-- **UDP Port Detection** (weight: 3.5): Analyzes destination ports — Ouster: 7502/7503, Velodyne: 2368, Hesai: 2368 (shared with Velodyne, resolved by other signals), Livox: 57000
-- **Packet Structure** (weight: 3.0): Checks structural signatures in UDP payload (Ouster: 0x0001, Velodyne: 0xFFEE, Hesai: 0xEEFF)
+- **UDP Port Detection** (weight: 3.5): Analyzes destination ports in the **first 10 packets** — Ouster: 7502/7503, Velodyne: 2368, Hesai: 2368 (shared with Velodyne, resolved by other signals), Livox: 57000
+- **Packet Structure** (weight: 3.0): Checks structural signatures in the UDP payload of the **first 10 packets** (Ouster: 0x0001, Velodyne: 0xFFEE, Hesai: 0xEEFF). Because only the first 10 packets are sampled for port and structure, **a capture mixing multiple vendors may be misclassified**.
 - **Magic Bytes** (weight: 3.0): File-level header byte signatures
 - **Companion Files** (weight: 2.5): Presence of required metadata files (e.g., Ouster JSON)
 - **Packet Size** (weight: 2.0): UDP payload size patterns — Velodyne: exactly 1206 bytes, Hesai: 1000–1300 bytes range. Note: Velodyne's 1206 bytes falls within Hesai's range, so this signal alone is insufficient for this vendor pair
@@ -383,11 +386,11 @@ Minimum confidence threshold: raw score `>= 2.0` (`min(raw_score / 14.5, 1.0) >=
 
 ## Roadmap
 
-- [x] ~~Add Velodyne sensor support~~
-- [x] ~~Add Livox sensor support (Avia, Horizon)~~
+- [x] ~~Add Velodyne sensor support (through `velodyne-decoder`)~~
+- [x] ~~Add Livox sensor support (HAP and Mid-360 tested)~~
 - [x] ~~Implement LAZ compression~~
 - [x] ~~Add PCD, BIN, and CSV output formats~~
-- [x] ~~Add Hesai sensor support (PandarXT, Pandar64, Pandar40P)~~
+- [x] ~~Add Hesai sensor support (Pandar128E3X protocol `v1.4` and XT32M1X protocol `v6.1`)~~
 - [x] ~~Enable LAZ compression for all vendors (lazrs)~~
 - [ ] Add RoboSense sensor support (RS-LiDAR-M1, RS-Ruby, RS-Helios)
 - [ ] Add binary PCD format support

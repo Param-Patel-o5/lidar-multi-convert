@@ -127,7 +127,7 @@ All wrappers output **unreferenced sensor-frame coordinates in metres** (no CRS/
 
 ### HesaiWrapper
 - **Parser**: Project-native `dpkt` + `struct` parser
-- **Supported protocols**: `v1.4` (Pandar128E3X, calibrated CSV angle tables) and `v6.1` (XT32M1X, 32 channels, nominal `+15°..-16°` elevation + firing-time correction); other protocol versions raise `ValueError`
+- **Supported protocols**: `v1.4` (Pandar128E3X, hardcoded angle tables copied from Hesai's correction file) and `v6.1` (XT32M1X, 32 channels, nominal `+15°..-16°` elevation + firing-time correction); other protocol versions raise `ValueError`. Dual-return packets emit every non-zero return with no return label.
 - **`max_scans`**: Counts valid UDP packets (`valid_packet_count >= max_scans`)
 
 ### LivoxWrapper
