@@ -27,7 +27,7 @@ lidar-converter --log-level ERROR --output-format json health
 | `detect` | Vendor detection only |
 | `health` | SDK / wrapper availability |
 
-There is **no** `info` subcommand and **no** `--version` flag in the current CLI (use `pip show lidar-converter` for the package version).
+There is **no** `info` subcommand in the current CLI. Use `lidar-converter --version` to print the installed version.
 
 ## `convert`
 

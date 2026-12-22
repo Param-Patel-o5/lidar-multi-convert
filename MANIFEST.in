@@ -11,8 +11,7 @@ recursive-include Lidar_Converter *.py *.md
 # Exclude large sample data, outputs, and build artifacts
 prune Lidar_Converter/Sample_Data
 prune Lidar_Converter/Output
-prune Lidar_Converter/Wrappers/hesai_sdk/.git
-prune Lidar_Converter/Wrappers/hesai_sdk/build
+prune Lidar_Converter/Wrappers/hesai_sdk
 prune CloudCompare
 prune .github
 prune scripts

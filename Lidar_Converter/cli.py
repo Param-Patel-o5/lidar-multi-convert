@@ -32,6 +32,7 @@ except ImportError:
 
 TQDM_AVAILABLE = importlib.util.find_spec("tqdm") is not None
 
+from . import __version__
 from .converter import LiDARConverter
 from .detector import VendorDetector
 
@@ -584,14 +585,16 @@ Examples:
   # Health check
   lidar-converter health
   
-  # Test pipeline
-  lidar-converter test data.pcap
-  
 For more information, see: https://github.com/Param-Patel-o5/lidar-multi-convert
         """
     )
     
     # Global arguments
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+    )
     parser.add_argument(
         "--log-level",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],

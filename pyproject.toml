@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lidar-converter"
-version = "0.2.0"
+version = "0.3.0"
 description = "Multi-vendor LiDAR conversion pipeline with automatic vendor detection"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -69,22 +69,10 @@ lidar-converter = "Lidar_Converter.cli:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["Lidar_Converter*"]
-exclude = ["Lidar_Converter.Sample_Data*", "Lidar_Converter.Output*"]
+exclude = ["Lidar_Converter.Sample_Data*", "Lidar_Converter.Output*", "Lidar_Converter.Wrappers.hesai_sdk*"]
 
 [tool.setuptools.package-data]
 "*" = ["*.md"]
-"Lidar_Converter.Wrappers.hesai_sdk" = [
-    "*.md",
-    "CMakeLists.txt",
-    "LICENSE",
-    "include/*",
-    "include/*/*",
-    "src/*",
-    "src/*/*",
-    "src/*/*/*",
-    "src/*/*/*/*",
-    "test/*",
-]
 
 [tool.black]
 line-length = 100

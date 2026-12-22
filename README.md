@@ -287,20 +287,9 @@ lidar-converter/   # PyPI name; clone: lidar-multi-convert
 └── .gitignore
 ```
 
-## Performance & Evaluation (`v-paper-freeze`)
+## Performance & Evaluation
 
-All numbers below come from `evaluation/results/` (`final_eval_report.md`, `final_eval_timings.csv`, and `detection_ablation.md`), measured on `v-paper-freeze` (`d24c886`, Windows 11, 2 physical / 4 logical Intel cores, 7.77 GiB RAM, Python 3.13.3). Each throughput row reports mean ± std across 5 repeats (after 1 warm-up run discarded) for `LiDARConverter.convert()` internal time.
-
-| Decoder Path | File | `max_scans` | Points | Internal Mean ± Std (pts/s) |
-|---|---|---|---|---|
-| **Ouster** (`ouster-sdk`) | `Urban_Drive_.pcap` | 5 | 1,080,865 | 2,131,993 ± 434,401 |
-| **Velodyne** (`velodyne-decoder`) | `OfficeWalking_Velodyne-VLS128.pcap` | 5 | 563,417 | 2,102,205 ± 48,499 |
-| **Livox PCAP** (NumPy `frombuffer`) | `StaticCarIntersection_Livox-HAP.pcap` | 5 | 500,001 | 1,063,435 ± 130,972 |
-| **Livox LVX2** (NumPy `frombuffer`) | `Outdoor_sampledata.lvx2` | 5 | 500,000 | 1,035,580 ± 176,202 |
-| **Hesai Pandar128** (Python `struct`) | `hesai_BusyRoad.pcap` | 3,500 | 587,498 | 94,446 ± 3,594 |
-| **Hesai XT32M1X** (Python `struct`) | `hesai_YEG3D_Zone1.pcap` | 2,000 | 485,464 | 104,744 ± 2,661 |
-
-See [`evaluation/results/final_eval_report.md`](evaluation/results/final_eval_report.md) for all 3 load levels per path and wall-clock CLI timings.
+Benchmark and detection results are produced by [`evaluation/`](evaluation/) and published in [`evaluation/results/`](evaluation/results/).
 
 ### Reproducing the Evaluation
 
@@ -390,7 +379,7 @@ The system uses multiple detection methods with weighted confidence scoring:
 - **Packet Size** (weight: 2.0): UDP payload size patterns — Velodyne: exactly 1206 bytes, Hesai: 1000–1300 bytes range. Note: Velodyne's 1206 bytes falls within Hesai's range, so this signal alone is insufficient for this vendor pair
 - **File Extension** (weight: 0.5): File extension hints (.lvx2 for Livox, .pcap for others)
 
-Minimum confidence threshold: raw score `>= 2.0` (`min(raw_score / 14.5, 1.0) >= 13.79%`, reported as ~14%). On the 13-file `v-paper-freeze` evaluation, all-6-signal detection achieved **13/13 (100.0%)** accuracy; in ablation (`evaluation/results/detection_ablation.md`), removing `magic_bytes` dropped accuracy to **10/13** (3 `.lvx2` files undetected), `magic_bytes_only` scored **3/13**, and `extension_only` scored **0/13** (max raw score `0.5 < 2.0`).
+Minimum confidence threshold: raw score `>= 2.0` (`min(raw_score / 14.5, 1.0) >= 13.79%`, reported as ~14%). Detection and ablation results are produced by [`evaluation/`](evaluation/) and published in [`evaluation/results/`](evaluation/results/).
 
 ## Roadmap
 
