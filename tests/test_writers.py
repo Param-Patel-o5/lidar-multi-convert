@@ -65,6 +65,7 @@ def test_laz_roundtrip_1mm_tolerance(tmp_path: Path) -> None:
     assert res["success"] is True
 
     laz = laspy.read(str(laz_path))
+    assert laz.header.are_points_compressed is True
     assert len(laz.points) == len(SAMPLE_POINTS)
     xyz = np.column_stack([laz.x, laz.y, laz.z])
     np.testing.assert_allclose(xyz, SAMPLE_POINTS[:, :3], atol=0.001)  # 1 mm scale

@@ -473,35 +473,38 @@ DATA ascii
                     "compression_method": None
                 }
             
-            # Method 1: Try laspy built-in compression
+            # Method 1: Try laspy built-in compression (requires lazrs or laszip backend)
             try:
                 import laspy
-                
-                # Check if laspy version supports LAZ
-                laspy_version = getattr(laspy, '__version__', '0.0.0')
-                major_version = int(laspy_version.split('.')[0])
-                
-                if major_version >= 2:
-                    self.logger.info("Using laspy built-in LAZ compression")
+
+                backends = laspy.compression.LazBackend.detect_available()
+                if backends:
+                    backend = backends[0]
+                    self.logger.info(f"Using laspy LAZ compression (backend={backend})")
                     las_file = laspy.read(las_path)
-                    las_file.write(laz_path)
-                    
-                    # Validate output
+                    las_file.write(laz_path, do_compress=True, laz_backend=backend)
+
+                    # Verify output exists and is actually LAZ-compressed
                     if Path(laz_path).exists() and Path(laz_path).stat().st_size > 0:
-                        self.logger.info(f"Successfully compressed to LAZ using laspy")
-                        return {
-                            "success": True,
-                            "output_file": laz_path,
-                            "compression_method": "laspy"
-                        }
+                        with laspy.open(laz_path) as check_f:
+                            if check_f.header.are_points_compressed:
+                                self.logger.info("Successfully compressed to LAZ using laspy")
+                                return {
+                                    "success": True,
+                                    "output_file": laz_path,
+                                    "compression_method": f"laspy ({backend.name})",
+                                }
+                        self.logger.warning("laspy wrote output but points are not compressed")
                 else:
-                    self.logger.warning(f"laspy version {laspy_version} does not support LAZ compression")
-                    
+                    self.logger.warning(
+                        "No laspy LAZ backend available (install lazrs: pip install 'laspy[lazrs]')"
+                    )
+
             except ImportError:
                 self.logger.warning("laspy not available for LAZ compression")
             except Exception as e:
                 self.logger.warning(f"laspy compression failed: {str(e)}")
-            
+
             # Method 2: Try external laszip command
             laszip_path = shutil.which("laszip")
             if laszip_path:
@@ -513,9 +516,9 @@ DATA ascii
                         text=True,
                         timeout=300  # 5 minute timeout
                     )
-                    
+
                     if result.returncode == 0 and Path(laz_path).exists():
-                        self.logger.info(f"Successfully compressed to LAZ using laszip command")
+                        self.logger.info("Successfully compressed to LAZ using laszip command")
                         return {
                             "success": True,
                             "output_file": laz_path,
@@ -523,34 +526,27 @@ DATA ascii
                         }
                     else:
                         self.logger.warning(f"laszip command failed: {result.stderr}")
-                        
+
                 except subprocess.TimeoutExpired:
                     self.logger.warning("laszip command timed out")
                 except Exception as e:
                     self.logger.warning(f"laszip command failed: {str(e)}")
             else:
                 self.logger.warning("laszip command not found in PATH")
-            
-            # Method 3: Rename LAS to LAZ (uncompressed) with warning
-            self.logger.warning("LAZ compression not available, returning uncompressed LAS file with .laz extension")
-            try:
-                # Rename LAS file to LAZ (it will be uncompressed but have .laz extension)
-                shutil.move(las_path, laz_path)
-                
-                return {
-                    "success": True,
-                    "output_file": laz_path,
-                    "compression_method": "none",
-                    "warning": "LAZ compression not available. File saved as uncompressed LAS with .laz extension. Install laspy 2.0+ or laszip for compression support."
-                }
-            except Exception as e:
-                self.logger.error(f"Failed to rename LAS to LAZ: {str(e)}")
-                return {
-                    "success": True,
-                    "output_file": las_path,
-                    "compression_method": "none",
-                    "warning": f"LAZ compression not available and file rename failed. Returning LAS file. Error: {str(e)}"
-                }
+
+            # Do not silently write an uncompressed LAS file with a .laz extension
+            error_msg = (
+                "LAZ compression backend not available. "
+                "Install lazrs with: pip install lazrs (or pip install 'laspy[lazrs]'), "
+                "or install the external laszip binary."
+            )
+            self.logger.error(error_msg)
+            return {
+                "success": False,
+                "error": error_msg,
+                "output_file": None,
+                "compression_method": None,
+            }
             
         except Exception as e:
             return {
